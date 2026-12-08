@@ -102,7 +102,7 @@ export default {
   'voice.noSpeechHeard': 'لم أسمع شيئًا. اضغط على الميكروفون مرة أخرى.',
   'voice.offline': 'التعرف على الصوت يحتاج إلى الإنترنت. يمكنك كتابة الجملة.', 'voice.speechFailed': 'فشل التعرف على الصوت. حاول مرة أخرى.',
   'voice.transcribing': 'أكتب ما قلته …', 'voice.repeat': ({ n }) => `البرنامج كاملًا ${n}×`,
-  'voice.typeInstead': 'الكتابة بدلًا من ذلك', 'voice.fix': 'اضغط للتصحيح',
+  'voice.typeInstead': 'الكتابة بدلًا من ذلك', 'voice.typeHint': 'صف تدريبك – بالتفصيل الذي تريده.', 'voice.fix': 'اضغط للتصحيح',
   'voice.srcAiBoth': 'الذكاء الاصطناعي استمع وفهم', 'voice.srcAiHeard': 'الذكاء الاصطناعي استمع · التطبيق فهم مباشرة',
   'voice.srcAiUnderstood': 'الذكاء الاصطناعي فهم', 'voice.srcApp': 'فهمه التطبيق (دون ذكاء اصطناعي)',
   'ai.offline': 'لا يوجد اتصال بالإنترنت.', 'ai.badKey': 'مفتاح Groq غير صحيح. الرجاء التحقق منه في الإعدادات.',

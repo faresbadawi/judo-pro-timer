@@ -100,7 +100,7 @@ export default {
   'voice.noSpeechHeard': 'Ich habe nichts gehört. Tippe noch mal auf das Mikrofon.',
   'voice.offline': 'Die Spracherkennung braucht Internet. Du kannst den Satz tippen.', 'voice.speechFailed': 'Die Spracherkennung hat nicht geklappt. Bitte noch einmal.',
   'voice.transcribing': 'Ich schreibe mit …', 'voice.repeat': ({ n }) => `Ganzer Ablauf ${n}×`,
-  'voice.typeInstead': 'Lieber tippen', 'voice.fix': 'Antippen zum Korrigieren',
+  'voice.typeInstead': 'Lieber tippen', 'voice.typeHint': 'Beschreibe dein Training – so ausführlich du willst.', 'voice.fix': 'Antippen zum Korrigieren',
   'voice.srcAiBoth': 'KI hat zugehört und verstanden', 'voice.srcAiHeard': 'KI hat zugehört · App hat direkt verstanden',
   'voice.srcAiUnderstood': 'KI hat verstanden', 'voice.srcApp': 'Von der App verstanden (ohne KI)',
   'ai.offline': 'Keine Verbindung zum Internet.', 'ai.badKey': 'Der Groq-Schlüssel stimmt nicht. Bitte in den Optionen prüfen.',

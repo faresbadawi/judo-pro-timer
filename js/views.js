@@ -150,9 +150,13 @@ export function voiceSheet(startMode = 'judo') {
   // Gehörter Satz: groß in Anführungszeichen; Tippen darauf = korrigieren
   const drawHeard = () => {
     if (typing) {
-      const inp = h('textarea', { class: 'vo-input', dir: 'auto', rows: 2, maxlength: 400, 'aria-label': t('voice.title'),
-        onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } } });
+      // Feld wächst mit dem Text mit; lange Beschreibungen sind erlaubt (die KI versteht auch ganze Trainingspläne)
+      const grow = () => { inp.style.height = 'auto'; inp.style.height = `${Math.min(inp.scrollHeight + 2, window.innerHeight * 0.4)}px`; };
+      const inp = h('textarea', { class: 'vo-input', dir: 'auto', rows: 3, maxlength: 1500, 'aria-label': t('voice.title'), placeholder: t('voice.typeHint'),
+        oninput: grow,
+        onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !/Android|iPhone|iPad/.test(navigator.userAgent)) { e.preventDefault(); submit(); } } });
       inp.value = text;
+      setTimeout(grow, 0);
       const submit = () => { text = inp.value.trim(); typing = false; drawHeard(); if (text) run(); };
       fill(heard, h('div', { class: 'vo-edit' }, inp, h('button', { type: 'button', class: 'vo-ok', 'aria-label': t('voice.understand'), onclick: submit }, icon('check'))));
       setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 30);
@@ -202,7 +206,7 @@ export function voiceSheet(startMode = 'judo') {
     busy = false; drawResult(); drawHeard();
   }
   function stop() { try { rec?.stop(); } catch { /* schon beendet */ } }
-  function startTyping() { stop(); typing = true; heardVia = null; setState(result ? 'done' : 'idle'); setStatus(''); drawHeard(); }
+  function startTyping() { stop(); typing = true; heardVia = null; result = null; drawResult(); setState('idle'); setStatus(''); drawHeard(); }
   function listen() {
     if (!assistant.canListen()) { startTyping(); setStatus(t('voice.noSpeech')); return; }
     result = null; text = ''; typing = false; drawResult(); drawHeard();

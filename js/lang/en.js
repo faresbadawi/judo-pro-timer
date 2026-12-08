@@ -100,7 +100,7 @@ export default {
   'voice.noSpeechHeard': 'I didn\'t hear anything. Tap the microphone again.',
   'voice.offline': 'Speech recognition needs internet. You can type the sentence.', 'voice.speechFailed': 'Speech recognition failed. Please try again.',
   'voice.transcribing': 'Writing it down …', 'voice.repeat': ({ n }) => `Whole sequence ${n}×`,
-  'voice.typeInstead': 'Type instead', 'voice.fix': 'Tap to correct',
+  'voice.typeInstead': 'Type instead', 'voice.typeHint': 'Describe your workout – as detailed as you like.', 'voice.fix': 'Tap to correct',
   'voice.srcAiBoth': 'AI listened and understood', 'voice.srcAiHeard': 'AI listened · app understood directly',
   'voice.srcAiUnderstood': 'AI understood', 'voice.srcApp': 'Understood by the app (no AI)',
   'ai.offline': 'No internet connection.', 'ai.badKey': 'The Groq key is not valid. Please check it in the settings.',
