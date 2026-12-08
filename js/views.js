@@ -10,8 +10,31 @@ import { kindOf, tidyName, suggest } from './judo-terms.js';
 import { programTotals, mergeProgram, validateProgram, newBlockId } from './engine/program.js';
 import { buildPhases, totalSeconds, workSeconds, mergeIntervalConfig, validateIntervalConfig } from './engine/interval.js';
 import { formatClock, formatElapsed } from './engine/clock.js';
+import { specToProgram, specToHiit } from './engine/voice-parse.js';
+import * as assistant from './assistant.js';
 
-export const go = (hash) => { location.hash = hash; };
+export const go = (hash) => {
+  if (location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange'));
+  else location.hash = hash;
+};
+
+// Entwurf aus der Spracheingabe, den der nächste "Neu"-Editor übernimmt
+let pendingDraft = null;
+const takeDraft = (kind) => { const d = pendingDraft?.kind === kind ? pendingDraft : null; pendingDraft = null; return d; };
+
+// Name aus dem Inhalt, wenn keiner eingegeben wurde (z. B. "Randori 2:00 · Pause 0:30 × 3")
+function autoName(c) {
+  let text;
+  if (c.kind === 'hiit') {
+    const e = c.exercises; const same = e.every((x) => x.work === e[0].work && x.rest === e[0].rest);
+    text = same ? `${e.length} × ${fmtDur(e[0].work)} / ${fmtDur(e[0].rest)}` : `${e.length} × ${t('blk.exercise')}`;
+    if (c.sets > 1) text += ` · ${t('n.sets', { n: c.sets })}`;
+  } else {
+    text = c.blocks.map((b) => `${b.kind === 'pause' ? t('blk.pause') : (b.name || t('blk.exercise'))} ${fmtDur(b.dur)}`).join(' · ');
+    if (c.repeat > 1) text += ` × ${c.repeat}`;
+  }
+  return text.length > 40 ? text.slice(0, 39) + '…' : text;
+}
 
 // Schnelle Dauern zum Antippen
 const QUICK_DURS = { randori: [60, 120, 180, 210, 240, 300], pause: [15, 30, 45, 60, 90, 120], work: [15, 20, 30, 40, 45, 60, 90], rest: [5, 10, 15, 20, 30, 45, 60] };
@@ -81,10 +104,108 @@ export function homeView(tab = 'judo') {
     live ? h('button', { type: 'button', class: 'live-banner', onclick: () => go('#/run') }, icon('timer'), h('span', {}, `${t('home.running')}: ${store.itemName(sess.session.item)}`), icon('next', 'flip')) : null,
     h('div', { class: 'sec-head' }, h('h2', {}, t(isHiit ? 'home.hiit' : 'home.programs')), h('p', { class: 'muted small' }, t(isHiit ? 'home.hiitSub' : 'home.programsSub'))),
     list.length ? listBox : h('div', { class: 'empty' }, icon(isHiit ? 'bolt' : 'belt'), h('p', {}, t('home.empty'))),
+    h('button', { type: 'button', class: 'fab fab-mic', 'aria-label': t('voice.title'), title: t('voice.title'), onclick: () => voiceSheet(isHiit ? 'hiit' : 'judo') }, icon('mic')),
     h('button', { type: 'button', class: 'fab', 'aria-label': t(isHiit ? 'home.newHiit' : 'home.newProgram'), title: t(isHiit ? 'home.newHiit' : 'home.newProgram'), onclick: () => go(isHiit ? '#/hiit/new' : '#/program/new') }, icon('plus')),
     h('nav', { class: 'tabbar', 'aria-label': t('app.title') },
       tabBtn('judo', 'belt', t('tab.judo'), '#/'),
       tabBtn('hiit', 'bolt', t('tab.hiit'), '#/hiit')));
+}
+
+/* =============== Spracheingabe =============== */
+
+const VOICE_EXAMPLES = { judo: ['voice.ex1', 'voice.ex2', 'voice.ex3'], hiit: ['voice.exH1', 'voice.exH2'] };
+
+// Fenster: sprechen (oder tippen) → Vorschau → Starten ohne Speichern, Bearbeiten oder Speichern
+export function voiceSheet(startMode = 'judo') {
+  let mode = startMode;
+  let rec = null; let result = null; let busy = false;
+  const input = h('textarea', { class: 'voice-text', dir: 'auto', rows: 2, maxlength: 400, placeholder: t('voice.placeholder'), 'aria-label': t('voice.title'),
+    oninput: () => { result = null; drawResult(); } });
+  const status = h('p', { class: 'muted small voice-status', role: 'status' });
+  const micBtn = h('button', { type: 'button', class: 'voice-mic', 'aria-label': t('voice.listen'), onclick: () => (rec ? stop() : listen()) }, icon('mic'));
+  const resultBox = h('div', { class: 'voice-result' });
+  const modeBox = h('div', {});
+  const drawMode = () => fill(modeBox, seg([['judo', t('tab.judo')], ['hiit', t('tab.hiit')]], mode, (k) => { mode = k; drawMode(); if (result) { result.spec.mode = k; drawResult(); } }));
+  const footBtns = {
+    edit: h('button', { type: 'button', class: 'vf btn', onclick: () => openIn('edit') }, icon('edit'), t('common.edit')),
+    save: h('button', { type: 'button', class: 'vf btn', onclick: () => openIn('save') }, icon('check'), t('common.save')),
+    start: h('button', { type: 'button', class: 'vf btn primary', onclick: () => openIn('start') }, icon('play'), t('common.start'))
+  };
+  const setStatus = (msg) => { status.textContent = msg; };
+  const itemOf = () => {
+    if (!result) return null;
+    const sp = { ...result.spec, mode };
+    const base = mode === 'hiit' ? specToHiit(sp) : specToProgram(sp);
+    const c = mode === 'hiit' ? mergeIntervalConfig(base) : mergeProgram(base);
+    const it = { ...c, id: store.newId(), kind: mode === 'hiit' ? 'hiit' : 'program', nameKey: null };
+    it.name = (sp.name || '').trim() || autoName(it);
+    return it;
+  };
+
+  const drawResult = () => {
+    Object.values(footBtns).forEach((b) => { b.disabled = !result || busy; });
+    if (!result) { fill(resultBox, h('div', { class: 'chips voice-ex' }, (VOICE_EXAMPLES[mode] || VOICE_EXAMPLES.judo).map((k) => h('button', { type: 'button', class: 'chip', onclick: () => { input.value = t(k); run(); } }, t(k))))); return; }
+    const it = itemOf();
+    const secs = it.kind === 'hiit' ? totalSeconds(buildPhases(it)) : programTotals(it).seconds;
+    const rows = it.kind === 'hiit'
+      ? it.exercises.slice(0, 12).map((e, i) => h('li', {}, h('b', {}, e.name || t('he.exercise', { n: i + 1 })), h('span', {}, `${fmtDur(e.work)}${e.rest ? ` · ${t('blk.pause')} ${fmtDur(e.rest)}` : ''}`)))
+      : it.blocks.map((b) => h('li', { class: 'k-' + b.kind }, h('b', {}, b.kind === 'pause' ? t('blk.pause') : (b.name || t('blk.exercise'))), h('span', {}, fmtDur(b.dur))));
+    fill(resultBox, h('div', { class: 'card voice-card' },
+      h('div', { class: 'voice-head' }, h('b', {}, it.name), h('small', { class: 'muted' }, humanDur(secs))),
+      miniBar(it),
+      h('ul', { class: 'voice-list' }, rows),
+      it.kind === 'program' && it.repeat > 1 ? h('p', { class: 'voice-repeat' }, icon('repeat'), t('voice.repeat', { n: it.repeat })) : null,
+      it.kind === 'hiit' && it.exercises.length > 12 ? h('p', { class: 'muted small' }, `+ ${it.exercises.length - 12}`) : null,
+      h('p', { class: 'muted small voice-src' }, t(result.source === 'claude' ? 'voice.byClaude' : 'voice.byApp'))),
+    result.warning ? h('p', { class: 'muted small voice-warn' }, tm(result.warning)) : null);
+  };
+
+  async function run() {
+    const text = input.value.trim();
+    if (!text || busy) return;
+    busy = true; result = null; drawResult();
+    setStatus(t('voice.thinking'));
+    try {
+      result = await assistant.understand(text, mode);
+      if (result.spec.mode && result.spec.mode !== mode) { mode = result.spec.mode; drawMode(); }
+      setStatus('');
+    } catch (err) { setStatus(tm(err.message) || t('ai.failed')); }
+    busy = false; drawResult();
+  }
+  function stop() { try { rec?.stop(); } catch { /* schon beendet */ } }
+  function listen() {
+    if (!assistant.canListen()) { setStatus(t('voice.noSpeech')); input.focus(); return; }
+    result = null; drawResult();
+    rec = assistant.listen({
+      onText: (text) => { input.value = text; },
+      onEnd: (text) => { rec = null; micBtn.classList.remove('on'); if (text) { input.value = text; run(); } else if (status.textContent === t('voice.listening')) setStatus(t('voice.tapToTalk')); },
+      onError: (code) => { rec = null; micBtn.classList.remove('on'); setStatus(t('voice.' + code)); }
+    });
+    if (rec) { micBtn.classList.add('on'); setStatus(t('voice.listening')); }
+  }
+  function openIn(how) {
+    const it = itemOf(); if (!it) return;
+    stop(); sheet.close();
+    if (how === 'start') launch(it);
+    else if (how === 'save') { store.saveItem(it); toast(t('common.saved')); go(it.kind === 'hiit' ? '#/hiit' : '#/'); }
+    else { pendingDraft = it; go(it.kind === 'hiit' ? '#/hiit/new' : '#/program/new'); }
+  }
+
+  const sheet = openSheet({
+    title: t('voice.title'), tall: true,
+    body: h('div', { class: 'voice' },
+      h('div', { class: 'voice-top' }, micBtn, h('div', {}, status, h('p', { class: 'muted small', style: 'margin:0' }, t('voice.howto')))),
+      input,
+      h('div', { class: 'btn-row' }, h('button', { type: 'button', class: 'btn', onclick: run }, icon('check'), t('voice.understand'))),
+      modeBox,
+      resultBox,
+      !assistant.hasKey() ? h('p', { class: 'muted small voice-key' }, t('voice.keyHint'), ' ', h('button', { type: 'button', class: 'linkish', onclick: () => { stop(); sheet.close(); go('#/settings'); } }, t('voice.toSettings'))) : null),
+    foot: [footBtns.edit, footBtns.save, footBtns.start],
+    onClose: () => stop()
+  });
+  drawMode(); drawResult();
+  setStatus(assistant.canListen() ? t('voice.tapToTalk') : t('voice.noSpeech'));
+  if (assistant.canListen()) listen(); else input.focus();
 }
 
 /* =============== Editor: Judo-Programm =============== */
@@ -163,10 +284,11 @@ function quickCard(rows) {
 
 export function programEditor(id) {
   const existing = id !== 'new' ? store.getItem(id) : null;
-  const d = existing ? mergeProgram(existing) : mergeProgram(store.newProgram());
+  const draft = existing ? null : takeDraft('program');
+  const d = existing ? mergeProgram(existing) : mergeProgram(draft || store.newProgram());
   d.id = existing ? existing.id : store.newProgram().id;
   d.nameKey = existing ? existing.nameKey : null;
-  d.name = existing ? store.itemName(existing) : '';
+  d.name = existing ? store.itemName(existing) : (draft?.name || '');
   const shown = d.name;
   const list = h('div', { class: 'blocks' });
   const sumEl = h('div', { class: 'sumline' });
@@ -237,23 +359,26 @@ export function programEditor(id) {
       onChange: (v) => { const was = d.repeat > 1; d.repeat = v; updateSummary(); if ((v > 1) !== was) drawRepeat(); } }), t('pe.repeatHint')),
     d.repeat > 1 ? row(t('pe.repeatPause'), durationField({ value: d.repeatPause, min: 0, quick: [0, 15, 30, 60, 90, 120], label: t('pe.repeatPause'), onChange: (v) => { d.repeatPause = v; updateSummary(); } })) : null);
 
-  const save = () => {
+  // Ohne Namen bekommt das Programm einen Namen aus seinem Inhalt
+  const build = () => {
     d.blocks.forEach((b) => { if (b.kind !== 'pause') b.name = tidyName(b.name) || (b.kind === 'randori' ? 'Randori' : ''); });
     const c = mergeProgram(d);
     if (validateProgram(c).length) { toast(t('err.invalid')); return null; }
     const out = { ...c, id: d.id, kind: 'program' };
     const typed = d.name.trim();
-    if (!typed && !d.nameKey) { toast(t('err.name')); document.querySelector('label.field input')?.focus(); return null; }
     out.nameKey = d.nameKey && typed === shown ? d.nameKey : null;
-    out.name = out.nameKey ? '' : typed;
-    store.saveItem(out);
+    out.name = out.nameKey ? '' : (typed || autoName(out));
     return out;
   };
+  const save = () => { const out = build(); if (out) store.saveItem(out); return out; };
+  // Neues Programm: Start läuft ohne Speichern. Gespeicherte Programme werden wie bisher mit gespeichert.
+  const startNow = () => { const it = existing ? save() : build(); if (it) launch(it); };
 
   drawBlocks(); drawRepeat(); updateSummary();
   return h('div', { class: 'page editor' },
-    topBar(existing ? t('pe.edit') : t('pe.new'), '#/', settingsBtn(moreSettings)),
-    h('label', { class: 'field' }, h('span', {}, t('pe.name')), h('input', { type: 'text', value: d.name, maxlength: 40, placeholder: t('pe.namePh'), oninput: (e) => { d.name = e.target.value; } })),
+    topBar(existing ? t('pe.edit') : t('pe.new'), '#/', h('div', { class: 'bar-actions' }, existing ? null : iconBtn('mic', t('voice.title'), () => voiceSheet('judo')), settingsBtn(moreSettings))),
+    existing ? null : h('p', { class: 'muted hint quick-hint' }, t('pe.quickHint')),
+    h('label', { class: 'field' }, h('span', {}, t('pe.nameOpt')), h('input', { type: 'text', value: d.name, maxlength: 40, placeholder: t('pe.namePh'), oninput: (e) => { d.name = e.target.value; } })),
     h('h3', { class: 'sec-title' }, t('pe.sequence')),
     list,
     h('div', { class: 'add-row' },
@@ -265,17 +390,18 @@ export function programEditor(id) {
     h('div', { class: 'spacer' }),
     stickyBar(sumEl, [
       h('button', { type: 'button', class: 'btn', onclick: () => { if (save()) { toast(t('common.saved')); go('#/'); } } }, icon('check'), t('common.save')),
-      h('button', { type: 'button', class: 'btn primary', onclick: () => { const it = save(); if (it) launch(it); } }, icon('play'), t('common.start'))]));
+      h('button', { type: 'button', class: 'btn primary', onclick: startNow }, icon('play'), t('common.start'))]));
 }
 
 /* =============== Editor: HIIT =============== */
 
 export function hiitEditor(id) {
   const existing = id !== 'new' ? store.getItem(id) : null;
-  const d = mergeIntervalConfig(existing || store.newHiit());
+  const draft = existing ? null : takeDraft('hiit');
+  const d = mergeIntervalConfig(existing || draft || store.newHiit());
   d.id = existing ? existing.id : store.newHiit().id;
   d.nameKey = existing ? existing.nameKey : null;
-  d.name = existing ? store.itemName(existing) : '';
+  d.name = existing ? store.itemName(existing) : (draft?.name || '');
   const shown = d.name;
   const exBox = h('div', { class: 'steps' });
   const countBox = h('div', {});
@@ -328,21 +454,22 @@ export function hiitEditor(id) {
     row(t('pe.start'), durationField({ value: d.start, min: 0, fixedStep: 1, quick: [3, 5, 10, 15, 20, 30], label: t('pe.start'), onChange: (v) => { d.start = v; updateSummary(); } }), t('pe.startHint')),
     row(t('pe.cooldown'), durationField({ value: d.cooldown, min: 0, quick: [30, 60, 120, 180, 300], label: t('pe.cooldown'), onChange: (v) => { d.cooldown = v; updateSummary(); } })));
 
-  const save = () => {
+  const build = () => {
     const c = mergeIntervalConfig(d);
     if (validateIntervalConfig(c).length) { toast(t('err.invalid')); return null; }
     const out = { ...c, id: d.id, kind: 'hiit' };
     const typed = d.name.trim();
-    if (!typed && !d.nameKey) { toast(t('err.name')); document.querySelector('label.field input')?.focus(); return null; }
     out.nameKey = d.nameKey && typed === shown ? d.nameKey : null;
-    out.name = out.nameKey ? '' : typed;
-    store.saveItem(out);
+    out.name = out.nameKey ? '' : (typed || autoName(out));
     return out;
   };
+  const save = () => { const out = build(); if (out) store.saveItem(out); return out; };
+  const startNow = () => { const it = existing ? save() : build(); if (it) launch(it); };
   drawEx(); drawCount(); drawSets(); updateSummary();
   return h('div', { class: 'page editor' },
-    topBar(existing ? t('he.edit') : t('he.new'), '#/hiit', settingsBtn(moreSettings)),
-    h('label', { class: 'field' }, h('span', {}, t('pe.name')), h('input', { type: 'text', value: d.name, maxlength: 40, placeholder: t('he.namePh'), oninput: (e) => { d.name = e.target.value; } })),
+    topBar(existing ? t('he.edit') : t('he.new'), '#/hiit', h('div', { class: 'bar-actions' }, existing ? null : iconBtn('mic', t('voice.title'), () => voiceSheet('hiit')), settingsBtn(moreSettings))),
+    existing ? null : h('p', { class: 'muted hint quick-hint' }, t('pe.quickHint')),
+    h('label', { class: 'field' }, h('span', {}, t('pe.nameOpt')), h('input', { type: 'text', value: d.name, maxlength: 40, placeholder: t('he.namePh'), oninput: (e) => { d.name = e.target.value; } })),
     h('h3', { class: 'sec-title' }, t('he.structure')),
     h('div', { class: 'card' },
       countBox,
@@ -356,7 +483,7 @@ export function hiitEditor(id) {
     h('div', { class: 'spacer' }),
     stickyBar(sumEl, [
       h('button', { type: 'button', class: 'btn', onclick: () => { if (save()) { toast(t('common.saved')); go('#/hiit'); } } }, icon('check'), t('common.save')),
-      h('button', { type: 'button', class: 'btn primary', onclick: () => { const it = save(); if (it) launch(it); } }, icon('play'), t('common.start'))]));
+      h('button', { type: 'button', class: 'btn primary', onclick: startNow }, icon('play'), t('common.start'))]));
 }
 
 /* =============== Lauf-Bildschirm =============== */
@@ -552,6 +679,28 @@ export function settingsView() {
       soundRow(t('set.hiitFinish'), 'hiitFinish', audio.SOUND_IDS),
       soundRow(t('set.countSound'), 'hiitCount', audio.COUNT_IDS),
       soundRow(t('set.endCountSound'), 'hiitEndCount', audio.END_COUNT_IDS, t('set.endCountHint'))),
+    h('h3', { class: 'sec-title' }, t('set.ai')),
+    h('p', { class: 'muted hint' }, t('set.aiHint')),
+    h('div', { class: 'card' }, (() => {
+      const keyStatus = h('p', { class: 'muted small', role: 'status', style: 'margin:8px 0 0' }, S.claudeKey ? t('set.keySaved') : '');
+      const keyInput = h('input', { type: 'password', class: 'key-input', value: S.claudeKey || '', placeholder: 'sk-ant-…', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('set.key') });
+      const saveKey = async () => {
+        const v = keyInput.value.trim();
+        store.settings().claudeKey = v;
+        if (!v) { set({ claudeKey: '' }); return; }
+        keyStatus.textContent = t('set.keyChecking');
+        const r = await assistant.checkKey();
+        set({ claudeKey: v });
+        toast(r.ok ? t('set.keyOk') : tm(r.error));
+      };
+      return [
+        h('label', { class: 'field', style: 'margin-bottom:8px' }, h('span', {}, t('set.key')), keyInput),
+        h('div', { class: 'btn-row' },
+          h('button', { type: 'button', class: 'btn primary', onclick: saveKey }, icon('check'), t('set.keySave')),
+          S.claudeKey ? h('button', { type: 'button', class: 'btn danger ghost', onclick: () => set({ claudeKey: '' }) }, icon('trash'), t('set.keyRemove')) : null),
+        keyStatus,
+        h('p', { class: 'muted small', style: 'margin:10px 0 0' }, t('set.keyHelp'))];
+    })()),
     h('h3', { class: 'sec-title' }, t('set.screen')),
     h('div', { class: 'card' },
       row(t('set.keepAwake'), toggle(S.keepAwake, (v) => set({ keepAwake: v }), t('set.keepAwake')), t('set.keepAwakeHint'))),

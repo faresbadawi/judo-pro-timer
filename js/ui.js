@@ -55,7 +55,8 @@ const P = {
   hourglass: '<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4 4 5 4 8.5s-4 4.5-4 8.5M16 3.5c0 4-4 5-4 8.5s4 4.5 4 8.5"/>',
   back: '<path d="M15 5l-7 7 7 7"/><path d="M8.5 12H20"/>',
   download: '<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14"/>',
-  upload: '<path d="M12 15V4M7.5 8l4.5-4.5L16.5 8M5 19.5h14"/>'
+  upload: '<path d="M12 15V4M7.5 8l4.5-4.5L16.5 8M5 19.5h14"/>',
+  mic: '<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/>'
 };
 export function icon(name, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

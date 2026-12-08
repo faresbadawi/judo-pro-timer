@@ -12,6 +12,15 @@ Trainer-Timer für den Judo-Alltag als Web-App (PWA): läuft im Browser, lässt 
 
 **2. HIIT-Timer** – Übungen mit Arbeit und Pause, Runden, Wiederholungen, Sets, Set-Pause, Zusatzpause nach jeder Runde, Aufwärmen, Abwärmen.
 
+**3. Spracheingabe** – Mikrofon-Knopf auf der Startseite und im Editor eines neuen Programms. Einfach sagen, was laufen soll:
+- „3 Runden, 2 Minuten, 30 Sekunden Pause“ → Randori 2:00, Pause 0:30, dreimal
+- „eine Runde 30 Minuten, eine Runde 1 Minute“ → zwei Randori hintereinander
+- „4 mal Randori 3 Minuten und 1 Minute Uchikomi, 30 Sekunden Pause“
+
+Die App zeigt eine Vorschau; danach **Start** (ohne Speichern), **Bearbeiten** oder **Speichern**. Einfache Sätze (Deutsch, Englisch) versteht die App selbst, auch offline. Für freie oder arabische Sätze hilft **Claude**, wenn in den Optionen unter *Spracheingabe mit KI* ein eigener API-Schlüssel eingetragen ist (siehe unten). Die Spracherkennung selbst macht der Browser (Chrome, Safari); wo das nicht geht, kann man tippen oder das Mikrofon der Tastatur nutzen.
+
+**Schnellstart ohne Speichern:** Bei einem neuen Programm oder HIIT-Timer läuft *Start* sofort, ohne dass etwas gespeichert wird. Ein Name ist freiwillig – wer speichert, ohne einen Namen einzugeben, bekommt einen Namen aus dem Inhalt (z. B. „Randori 2:00 · Pause 0:30 × 3“).
+
 **Lauf-Bildschirm** (beide Modi): riesige Uhr, Abschnittsname, Schritt/Runde/Set, vier Zeiten – *Gesamt verbleibend*, *aktive Zeit*, *pausiert* und *geplant* –, Pause/Weiter, Vor/Zurück, ±10 s, +30 s Pause einfügen, Vollbild, Querformat-Layout für die Matte. Antippen der Uhr pausiert. Der Timer läuft weiter, wenn man zur Übersicht wechselt.
 
 **Töne:** Countdown „3 · 2 · 1“ mit gleichen Pieptönen, dann ein langer, höherer Startton plus *Hajime*; am Ende der **Turnier-Gong** („Dong“, Standard), alternativ Tempelglocke, Gong oder Summer; Countdown-Pieptöne (10, 5, 3, 2, 1 s einstellbar); Ansagen als natürliche Stimme: japanische Judo-Kommandos (*Hajime, Mate, Yasume, Sore-made*) oder die Sprache der App (Deutsch, Englisch, Arabisch). Reihenfolge von Glocke und Ansage am Ende eines Abschnitts einstellbar.
@@ -53,12 +62,23 @@ Alle Pfade sind relativ. Repository auf GitHub anlegen, Code hochladen, unter *S
 | `js/engine/interval.js` | HIIT-Phasen und der Läufer (Pause, Weiter, Zurück, Anpassen, Ton-Plan) |
 | `js/audio.js`, `js/session.js` | Töne und Ablauf (Timer-Schleife, Wake Lock, Verlauf) |
 | `js/views.js`, `js/ui.js`, `css/style.css` | Oberflächen und Design |
+| `js/engine/voice-parse.js`, `js/assistant.js` | Spracheingabe: Sätze offline verstehen, sonst Claude fragen; Spracherkennung des Browsers |
+| `js/vendor/` | Claude-SDK (gebündelt, wird nur bei Bedarf geladen) |
 | `js/judo-terms.js` | Judo-Wörterbuch: erkennt getippte Begriffe (Uchi-komi, Randori …), schlägt sie vor und kennt ihre Ansage |
 | `audio/voice/names/` | gesprochene Namen von Übungen (Uchi-komi, Belastung), werden vor dem Hajime angesagt |
 | `js/lang/*.js`, `js/i18n.js` | Übersetzungen (de, en, ar) |
 | `js/store.js` | Speicherung (localStorage) |
 | `audio/voice/<jp,de,en,ar>/` | Sprachclips |
 | `tests/` | Tests (`npm test`) |
+
+## Claude-Schlüssel für die Spracheingabe
+
+1. Auf **platform.claude.com** anmelden (Claude-Konsole; das ist ein eigenes Konto neben claude.ai, die Abrechnung läuft getrennt).
+2. Unter *Billing* Guthaben aufladen (einige claude.ai-Abos enthalten monatliches API-Guthaben, das man dort verknüpfen kann).
+3. Unter *API Keys* → *Create Key* einen Schlüssel erstellen und kopieren (beginnt mit `sk-ant-`).
+4. In der App: Optionen → *Spracheingabe mit KI* → Schlüssel einfügen → *Speichern und prüfen*.
+
+Der Schlüssel liegt nur im Speicher des Browsers auf diesem Gerät, steht nicht im Code und kommt nicht in die Sicherungsdatei. Die App fragt Claude nur bei Sätzen, die sie selbst nicht sicher versteht (Modell `claude-opus-5-5`, wenige Cent-Bruchteile pro Satz). Das Claude-SDK ist unter `js/vendor/` mitgeliefert (Apache-2.0).
 
 ## Stimmen und Quellen
 
