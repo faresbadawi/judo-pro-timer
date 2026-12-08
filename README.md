@@ -12,12 +12,12 @@ Trainer-Timer für den Judo-Alltag als Web-App (PWA): läuft im Browser, lässt 
 
 **2. HIIT-Timer** – Übungen mit Arbeit und Pause, Runden, Wiederholungen, Sets, Set-Pause, Zusatzpause nach jeder Runde, Aufwärmen, Abwärmen.
 
-**3. Spracheingabe** – Mikrofon-Knopf auf der Startseite und im Editor eines neuen Programms. Einfach sagen, was laufen soll:
+**3. Spracheingabe** – Mikrofon-Knopf in der Mitte der unteren Leiste und im Editor eines neuen Programms. Einfach sagen, was laufen soll:
 - „3 Runden, 2 Minuten, 30 Sekunden Pause“ → Randori 2:00, Pause 0:30, dreimal
 - „eine Runde 30 Minuten, eine Runde 1 Minute“ → zwei Randori hintereinander
 - „4 mal Randori 3 Minuten und 1 Minute Uchikomi, 30 Sekunden Pause“
 
-Die App zeigt eine Vorschau; danach **Start** (ohne Speichern), **Bearbeiten** oder **Speichern**. Einfache Sätze (Deutsch, Englisch) versteht die App selbst, auch offline. Mit einem **kostenlosen Groq-Schlüssel** (siehe unten) hört Groq zu und versteht auch freie oder arabische Sätze. Ohne Schlüssel macht der Browser die Spracherkennung (Chrome, Safari); wo das nicht geht, kann man tippen oder das Mikrofon der Tastatur nutzen.
+Die App zeigt eine Vorschau; danach **Start** (ohne Speichern), **Bearbeiten** oder **Speichern**. Einfache Sätze (Deutsch, Englisch) versteht die App selbst, auch offline. Mit einem **kostenlosen Groq-Schlüssel** (siehe unten) hört Groq zu und versteht auch freie oder arabische Sätze. Ohne Schlüssel macht der Browser die Spracherkennung (Chrome, Safari); wo das nicht geht, kann man tippen oder das Mikrofon der Tastatur nutzen. Unter der Vorschau steht, wer gearbeitet hat: „KI hat zugehört und verstanden“, „KI hat zugehört · App hat direkt verstanden“ oder „Von der App verstanden (ohne KI)“. Den gehörten Satz kann man antippen und korrigieren.
 
 **Schnellstart ohne Speichern:** Bei einem neuen Programm oder HIIT-Timer läuft *Start* sofort, ohne dass etwas gespeichert wird. Ein Name ist freiwillig – wer speichert, ohne einen Namen einzugeben, bekommt einen Namen aus dem Inhalt (z. B. „Randori 2:00 · Pause 0:30 × 3“).
 

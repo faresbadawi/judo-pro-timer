@@ -104,34 +104,36 @@ export function homeView(tab = 'judo') {
     live ? h('button', { type: 'button', class: 'live-banner', onclick: () => go('#/run') }, icon('timer'), h('span', {}, `${t('home.running')}: ${store.itemName(sess.session.item)}`), icon('next', 'flip')) : null,
     h('div', { class: 'sec-head' }, h('h2', {}, t(isHiit ? 'home.hiit' : 'home.programs')), h('p', { class: 'muted small' }, t(isHiit ? 'home.hiitSub' : 'home.programsSub'))),
     list.length ? listBox : h('div', { class: 'empty' }, icon(isHiit ? 'bolt' : 'belt'), h('p', {}, t('home.empty'))),
-    h('button', { type: 'button', class: 'fab fab-mic', 'aria-label': t('voice.title'), title: t('voice.title'), onclick: () => voiceSheet(isHiit ? 'hiit' : 'judo') }, icon('mic')),
     h('button', { type: 'button', class: 'fab', 'aria-label': t(isHiit ? 'home.newHiit' : 'home.newProgram'), title: t(isHiit ? 'home.newHiit' : 'home.newProgram'), onclick: () => go(isHiit ? '#/hiit/new' : '#/program/new') }, icon('plus')),
     h('nav', { class: 'tabbar', 'aria-label': t('app.title') },
       tabBtn('judo', 'belt', t('tab.judo'), '#/'),
+      h('button', { type: 'button', class: 'tab-mic', 'aria-label': t('voice.title'), title: t('voice.title'), onclick: () => voiceSheet(isHiit ? 'hiit' : 'judo') }, icon('mic')),
       tabBtn('hiit', 'bolt', t('tab.hiit'), '#/hiit')));
 }
 
 /* =============== Spracheingabe =============== */
 
-const VOICE_EXAMPLES = { judo: ['voice.ex1', 'voice.ex2', 'voice.ex3'], hiit: ['voice.exH1', 'voice.exH2'] };
-
-// Fenster: sprechen (oder tippen) → Vorschau → Starten ohne Speichern, Bearbeiten oder Speichern
+// Spracheingabe: großer Sprech-Kreis → gehörter Satz → Vorschau → Starten ohne Speichern, Bearbeiten oder Speichern.
+// Kein Textfeld im Normalfall: Tippen nur zum Korrigieren oder wenn das Gerät nicht zuhören kann.
 export function voiceSheet(startMode = 'judo') {
   let mode = startMode;
-  let rec = null; let result = null; let busy = false;
-  const input = h('textarea', { class: 'voice-text', dir: 'auto', rows: 2, maxlength: 400, placeholder: t('voice.placeholder'), 'aria-label': t('voice.title'),
-    oninput: () => { result = null; drawResult(); } });
-  const status = h('p', { class: 'muted small voice-status', role: 'status' });
-  const micBtn = h('button', { type: 'button', class: 'voice-mic', 'aria-label': t('voice.listen'), onclick: () => (rec ? stop() : listen()) }, icon('mic'));
-  const resultBox = h('div', { class: 'voice-result' });
-  const modeBox = h('div', {});
-  const drawMode = () => fill(modeBox, seg([['judo', t('tab.judo')], ['hiit', t('tab.hiit')]], mode, (k) => { mode = k; drawMode(); if (result) { result.spec.mode = k; drawResult(); } }));
+  let rec = null; let result = null; let busy = false; let heardVia = null; let text = ''; let typing = false;
+
+  const orb = h('button', { type: 'button', class: 'vo-orb', 'aria-label': t('voice.listen'), onclick: () => (rec ? stop() : listen()) }, h('span', { class: 'vo-ring' }), icon('mic'));
+  const status = h('p', { class: 'vo-status', role: 'status' });
+  const heard = h('div', { class: 'vo-heard' });
+  const resultBox = h('div', { class: 'vo-result' });
+  const typeBtn = h('button', { type: 'button', class: 'linkish vo-type', onclick: () => startTyping() }, icon('edit'), t('voice.typeInstead'));
+  const setStatus = (msg) => { status.textContent = msg || ''; };
+  const setState = (st) => { body.dataset.state = st; };
+  const body = h('div', { class: 'vo' }, h('div', { class: 'vo-stage' }, orb, status, heard), resultBox, typeBtn);
+
   const footBtns = {
     edit: h('button', { type: 'button', class: 'vf btn', onclick: () => openIn('edit') }, icon('edit'), t('common.edit')),
     save: h('button', { type: 'button', class: 'vf btn', onclick: () => openIn('save') }, icon('check'), t('common.save')),
     start: h('button', { type: 'button', class: 'vf btn primary', onclick: () => openIn('start') }, icon('play'), t('common.start'))
   };
-  const setStatus = (msg) => { status.textContent = msg; };
+
   const itemOf = () => {
     if (!result) return null;
     const sp = { ...result.spec, mode };
@@ -142,47 +144,73 @@ export function voiceSheet(startMode = 'judo') {
     return it;
   };
 
+  // Gehörter Satz: groß in Anführungszeichen; Tippen darauf = korrigieren
+  const drawHeard = () => {
+    if (typing) {
+      const inp = h('textarea', { class: 'vo-input', dir: 'auto', rows: 2, maxlength: 400, 'aria-label': t('voice.title'),
+        onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } } });
+      inp.value = text;
+      const submit = () => { text = inp.value.trim(); typing = false; drawHeard(); if (text) run(); };
+      fill(heard, h('div', { class: 'vo-edit' }, inp, h('button', { type: 'button', class: 'vo-ok', 'aria-label': t('voice.understand'), onclick: submit }, icon('check'))));
+      setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 30);
+      return;
+    }
+    if (!text) { fill(heard); return; }
+    fill(heard, h('button', { type: 'button', class: 'vo-quote', dir: 'auto', title: t('voice.fix'), onclick: () => { if (!rec && !busy) startTyping(); } }, `„${text}“`, rec || busy ? null : icon('edit')));
+  };
+
+  const sourceLine = () => {
+    const ai = result.source === 'ai';
+    const key = heardVia === 'ai' ? (ai ? 'voice.srcAiBoth' : 'voice.srcAiHeard') : (ai ? 'voice.srcAiUnderstood' : 'voice.srcApp');
+    return h('p', { class: 'vo-src' + (heardVia === 'ai' || ai ? ' on' : '') }, icon(heardVia === 'ai' || ai ? 'spark' : 'check'), t(key));
+  };
+
   const drawResult = () => {
-    Object.values(footBtns).forEach((b) => { b.disabled = !result || busy; });
-    if (!result) { fill(resultBox, h('div', { class: 'chips voice-ex' }, (VOICE_EXAMPLES[mode] || VOICE_EXAMPLES.judo).map((k) => h('button', { type: 'button', class: 'chip', onclick: () => { input.value = t(k); run(); } }, t(k))))); return; }
+    const show = !!result && !busy;
+    Object.values(footBtns).forEach((b) => { b.disabled = !show; });
+    sheet?.dlg.classList.toggle('has-result', show);
+    if (!show) { fill(resultBox); return; }
     const it = itemOf();
     const secs = it.kind === 'hiit' ? totalSeconds(buildPhases(it)) : programTotals(it).seconds;
     const rows = it.kind === 'hiit'
       ? it.exercises.slice(0, 12).map((e, i) => h('li', {}, h('b', {}, e.name || t('he.exercise', { n: i + 1 })), h('span', {}, `${fmtDur(e.work)}${e.rest ? ` · ${t('blk.pause')} ${fmtDur(e.rest)}` : ''}`)))
       : it.blocks.map((b) => h('li', { class: 'k-' + b.kind }, h('b', {}, b.kind === 'pause' ? t('blk.pause') : (b.name || t('blk.exercise'))), h('span', {}, fmtDur(b.dur))));
-    fill(resultBox, h('div', { class: 'card voice-card' },
-      h('div', { class: 'voice-head' }, h('b', {}, it.name), h('small', { class: 'muted' }, humanDur(secs))),
+    const modeBtn = (k, ic) => h('button', { type: 'button', class: mode === k ? 'on' : '', 'aria-pressed': String(mode === k), title: t(k === 'hiit' ? 'tab.hiit' : 'tab.judo'), onclick: () => { mode = k; drawResult(); } }, icon(ic));
+    fill(resultBox, h('div', { class: 'card vo-card' },
+      h('div', { class: 'vo-head' },
+        h('div', {}, h('b', {}, it.name), h('small', { class: 'muted' }, humanDur(secs) + (it.kind === 'program' && it.repeat > 1 ? ` · ${t('voice.repeat', { n: it.repeat })}` : ''))),
+        h('div', { class: 'vo-mode', role: 'group' }, modeBtn('judo', 'belt'), modeBtn('hiit', 'bolt'))),
       miniBar(it),
       h('ul', { class: 'voice-list' }, rows),
-      it.kind === 'program' && it.repeat > 1 ? h('p', { class: 'voice-repeat' }, icon('repeat'), t('voice.repeat', { n: it.repeat })) : null,
       it.kind === 'hiit' && it.exercises.length > 12 ? h('p', { class: 'muted small' }, `+ ${it.exercises.length - 12}`) : null,
-      h('p', { class: 'muted small voice-src' }, t(result.source === 'ai' ? 'voice.byAi' : 'voice.byApp'))),
+      sourceLine()),
     result.warning ? h('p', { class: 'muted small voice-warn' }, tm(result.warning)) : null);
   };
 
   async function run() {
-    const text = input.value.trim();
     if (!text || busy) return;
-    busy = true; result = null; drawResult();
-    setStatus(t('voice.thinking'));
+    busy = true; result = null; drawResult(); drawHeard();
+    setState('thinking'); setStatus(t('voice.thinking'));
     try {
       result = await assistant.understand(text, mode);
-      if (result.spec.mode && result.spec.mode !== mode) { mode = result.spec.mode; drawMode(); }
-      setStatus('');
-    } catch (err) { setStatus(tm(err.message) || t('ai.failed')); }
-    busy = false; drawResult();
+      if (result.spec.mode) mode = result.spec.mode;
+      setState('done'); setStatus('');
+    } catch (err) { setState('idle'); setStatus(tm(err.message) || t('ai.failed')); }
+    busy = false; drawResult(); drawHeard();
   }
   function stop() { try { rec?.stop(); } catch { /* schon beendet */ } }
+  function startTyping() { stop(); typing = true; heardVia = null; setState(result ? 'done' : 'idle'); setStatus(''); drawHeard(); }
   function listen() {
-    if (!assistant.canListen()) { setStatus(t('voice.noSpeech')); input.focus(); return; }
-    result = null; drawResult();
+    if (!assistant.canListen()) { startTyping(); setStatus(t('voice.noSpeech')); return; }
+    result = null; text = ''; typing = false; drawResult(); drawHeard();
     rec = assistant.listen({
-      onText: (text) => { input.value = text; },
-      onEnd: (text) => { rec = null; micBtn.classList.remove('on'); if (text) { input.value = text; run(); } else if (status.textContent === t('voice.listening')) setStatus(t('voice.tapToTalk')); },
-      onState: (st) => { if (st === 'transcribing') { micBtn.classList.remove('on'); setStatus(t('voice.transcribing')); } },
-      onError: (code) => { rec = null; micBtn.classList.remove('on'); setStatus(t(code.startsWith('ai.') ? code : 'voice.' + code)); }
+      onText: (tx) => { text = tx; drawHeard(); },
+      onLevel: (v) => orb.style.setProperty('--lvl', v.toFixed(2)),
+      onEnd: (tx) => { rec = null; orb.style.setProperty('--lvl', 0); if (tx) { text = tx; run(); } else if (body.dataset.state === 'listening') { setState('idle'); setStatus(t('voice.tapToTalk')); } },
+      onState: (st) => { if (st === 'transcribing') { setState('thinking'); setStatus(t('voice.transcribing')); } },
+      onError: (code) => { rec = null; setState('idle'); setStatus(t(code.startsWith('ai.') ? code : 'voice.' + code)); }
     });
-    if (rec) { micBtn.classList.add('on'); setStatus(t('voice.listening')); }
+    if (rec) { heardVia = rec.via; setState('listening'); setStatus(t('voice.listening')); }
   }
   function openIn(how) {
     const it = itemOf(); if (!it) return;
@@ -192,21 +220,11 @@ export function voiceSheet(startMode = 'judo') {
     else { pendingDraft = it; go(it.kind === 'hiit' ? '#/hiit/new' : '#/program/new'); }
   }
 
-  const sheet = openSheet({
-    title: t('voice.title'), tall: true,
-    body: h('div', { class: 'voice' },
-      h('div', { class: 'voice-top' }, micBtn, h('div', {}, status, h('p', { class: 'muted small', style: 'margin:0' }, t('voice.howto')))),
-      input,
-      h('div', { class: 'btn-row' }, h('button', { type: 'button', class: 'btn', onclick: run }, icon('check'), t('voice.understand'))),
-      modeBox,
-      resultBox,
-      !assistant.hasAI() ? h('p', { class: 'muted small voice-key' }, t('voice.keyHint'), ' ', h('button', { type: 'button', class: 'linkish', onclick: () => { stop(); sheet.close(); go('#/settings'); } }, t('voice.toSettings'))) : null),
-    foot: [footBtns.edit, footBtns.save, footBtns.start],
-    onClose: () => stop()
-  });
-  drawMode(); drawResult();
-  setStatus(assistant.canListen() ? t('voice.tapToTalk') : t('voice.noSpeech'));
-  if (assistant.canListen()) listen(); else input.focus();
+  let sheet = null;
+  sheet = openSheet({ title: '', tall: true, body, foot: [footBtns.edit, footBtns.save, footBtns.start], onClose: () => stop() });
+  sheet.dlg.classList.add('voice-sheet');
+  drawResult();
+  if (assistant.canListen()) { setState('idle'); listen(); } else { startTyping(); setStatus(t('voice.noSpeech')); }
 }
 
 /* =============== Editor: Judo-Programm =============== */

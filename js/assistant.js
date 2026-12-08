@@ -47,9 +47,11 @@ const SPEECH_LANG = { de: 'de-DE', en: 'en-US', ar: 'ar-SA' };
 
 // Mit Groq-Schlüssel: Aufnahme → Groq Whisper (versteht Judo-Begriffe und Arabisch besser).
 // Ohne Schlüssel: Spracherkennung des Browsers. onText(text) laufend, onEnd(text) am Schluss.
+// Rückgabe { stop, via }: via 'ai' = Groq hört zu, 'browser' = Spracherkennung des Browsers. onLevel(0..1) = Lautstärke.
 export function listen(handlers) {
-  if (hasAI() && canRecord()) return recordWithGroq(handlers);
-  return listenWithBrowser(handlers);
+  if (hasAI() && canRecord()) { const r = recordWithGroq(handlers); return r && { ...r, via: 'ai' }; }
+  const r = listenWithBrowser(handlers);
+  return r && { ...r, via: 'browser' };
 }
 
 function listenWithBrowser({ onText, onEnd, onError }) {
@@ -74,7 +76,7 @@ function listenWithBrowser({ onText, onEnd, onError }) {
 }
 
 // Aufnahme stoppt von selbst nach 1,6 s Stille (oder nach 20 s, oder beim erneuten Tippen)
-function recordWithGroq({ onEnd, onError, onState }) {
+function recordWithGroq({ onEnd, onError, onState, onLevel }) {
   let stopped = false; let stream = null; let rec = null; let ctx = null; let timer = null;
   const chunks = [];
   const cleanup = () => { clearInterval(timer); stream?.getTracks().forEach((tr) => tr.stop()); ctx?.close().catch(() => {}); };
@@ -103,6 +105,7 @@ function recordWithGroq({ onEnd, onError, onState }) {
         an.getByteTimeDomainData(buf);
         let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
         const now = performance.now();
+        onLevel?.(Math.min(1, peak / 60));
         if (peak > 14) { lastLoud = now; spoke = true; }
         if ((spoke && now - lastLoud > 1600) || (!spoke && now - t0 > 7000) || now - t0 > 20000) stop();
       }, 100);
