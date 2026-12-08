@@ -119,14 +119,17 @@ export function voiceSheet(startMode = 'judo') {
   let mode = startMode;
   let rec = null; let result = null; let busy = false; let heardVia = null; let text = ''; let typing = false;
 
-  const orb = h('button', { type: 'button', class: 'vo-orb', 'aria-label': t('voice.listen'), onclick: () => (rec ? stop() : listen()) }, h('span', { class: 'vo-ring' }), icon('mic'));
+  const orb = h('button', { type: 'button', class: 'vo-orb', 'aria-label': t('voice.listen'), onclick: () => (rec ? stop() : listen()) },
+    h('span', { class: 'vo-wave' }), h('span', { class: 'vo-wave w2' }), h('span', { class: 'vo-ring' }), icon('mic'));
+  // Pegel-Balken unter dem Kreis: bewegen sich mit der Stimme
+  const eq = h('div', { class: 'vo-eq', 'aria-hidden': 'true' }, [0.55, 0.85, 1, 0.8, 0.5].map((f) => h('i', { style: `--f:${f}` })));
   const status = h('p', { class: 'vo-status', role: 'status' });
   const heard = h('div', { class: 'vo-heard' });
   const resultBox = h('div', { class: 'vo-result' });
   const typeBtn = h('button', { type: 'button', class: 'linkish vo-type', onclick: () => startTyping() }, icon('edit'), t('voice.typeInstead'));
   const setStatus = (msg) => { status.textContent = msg || ''; };
   const setState = (st) => { body.dataset.state = st; };
-  const body = h('div', { class: 'vo' }, h('div', { class: 'vo-stage' }, orb, status, heard), resultBox, typeBtn);
+  const body = h('div', { class: 'vo' }, h('div', { class: 'vo-stage' }, orb, eq, status, heard), resultBox, typeBtn);
 
   const footBtns = {
     edit: h('button', { type: 'button', class: 'vf btn', onclick: () => openIn('edit') }, icon('edit'), t('common.edit')),
@@ -205,8 +208,8 @@ export function voiceSheet(startMode = 'judo') {
     result = null; text = ''; typing = false; drawResult(); drawHeard();
     rec = assistant.listen({
       onText: (tx) => { text = tx; drawHeard(); },
-      onLevel: (v) => orb.style.setProperty('--lvl', v.toFixed(2)),
-      onEnd: (tx) => { rec = null; orb.style.setProperty('--lvl', 0); if (tx) { text = tx; run(); } else if (body.dataset.state === 'listening') { setState('idle'); setStatus(t('voice.tapToTalk')); } },
+      onLevel: (v) => body.style.setProperty('--lvl', v.toFixed(2)),
+      onEnd: (tx) => { rec = null; body.style.setProperty('--lvl', 0); if (tx) { text = tx; run(); } else if (body.dataset.state === 'listening') { setState('idle'); setStatus(t('voice.tapToTalk')); } },
       onState: (st) => { if (st === 'transcribing') { setState('thinking'); setStatus(t('voice.transcribing')); } },
       onError: (code) => { rec = null; setState('idle'); setStatus(t(code.startsWith('ai.') ? code : 'voice.' + code)); }
     });
@@ -685,7 +688,7 @@ export function settingsView() {
       row(t('set.endOrder'), sel(S.endOrder, [['voice-bell', t('set.orderVoiceBell')], ['bell-voice', t('set.orderBellVoice')], ['bell', t('set.orderBell')], ['voice', t('set.orderVoice')]], (v) => set({ endOrder: v }), t('set.endOrder')), t('set.endOrderHint')),
       soundRow(t('set.countSound'), 'judoCount', audio.COUNT_IDS),
       soundRow(t('set.endCountSound'), 'judoEndCount', audio.END_COUNT_IDS, t('set.endCountHint')),
-      h('div', { class: 'btn-row', style: 'margin-top:10px' },
+      h('div', { class: 'test-row' },
         h('button', { type: 'button', class: 'btn', onclick: () => audio.previewVoice('start') }, icon('volume'), t('set.testVoice')),
         h('button', { type: 'button', class: 'btn', onclick: () => audio.previewVoice('stop') }, icon('volume'), t('set.testMate')),
         h('button', { type: 'button', class: 'btn', onclick: () => audio.previewVoice('finish') }, icon('volume'), t('set.testFinish')))),

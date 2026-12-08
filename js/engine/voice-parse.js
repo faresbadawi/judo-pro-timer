@@ -31,11 +31,70 @@ const FILLER = new Set(('mit und je jeweils à a á pro von zu für fuer the and
   'brauche lass uns wir eine einer einen ein noch also okay ok hey so dann danach jede jeder jedes jedem nach lang lange länge dauer à jedes ' +
   'please make set up give me i want let us a an to in at on runde round judo hiit insgesamt total immer mal pause').split(/\s+/));
 
+/* ---------- Arabisch: Schreibweisen vereinheitlichen, Zahlwörter und Begriffe übersetzen ---------- */
+const AR_NUM = {
+  'واحد': 1, 'واحده': 1, 'اثنين': 2, 'اثنان': 2, 'اتنين': 2, 'ثلاث': 3, 'ثلاثه': 3, 'تلات': 3, 'تلاته': 3, 'اربع': 4, 'اربعه': 4,
+  'خمس': 5, 'خمسه': 5, 'ست': 6, 'سته': 6, 'سبع': 7, 'سبعه': 7, 'ثمان': 8, 'ثماني': 8, 'ثمانيه': 8, 'تمن': 8, 'تمانيه': 8,
+  'تسع': 9, 'تسعه': 9, 'عشر': 10, 'عشره': 10, 'عشرين': 20, 'عشرون': 20, 'ثلاثين': 30, 'ثلاثون': 30, 'تلاتين': 30,
+  'اربعين': 40, 'اربعون': 40, 'خمسين': 50, 'خمسون': 50, 'ستين': 60, 'ستون': 60, 'تسعين': 90
+};
+const AR_DUAL = { 'دقيقتين': '2 minuten', 'دقيقتان': '2 minuten', 'ثانيتين': '2 sekunden', 'ثانيتان': '2 sekunden', 'ساعتين': '2 stunden', 'ساعتان': '2 stunden',
+  'جولتين': '2 runden', 'جولتان': '2 runden', 'مرتين': '2 mal', 'مرتان': '2 mal' };
+// Judo-Begriffe auf Arabisch → lateinische Schreibweise, die die App kennt
+const AR_TERMS = [
+  [/(?:ا|ي)?وتشي\s*كومي/g, 'uchikomi'], [/ناجي\s*كومي|ناغي\s*كومي|نَاجِي\s*كومي/g, 'nagekomi'], [/كومي\s*كاتا/g, 'kumikata'],
+  [/ني\s*وازا|نيوازا|نى\s*وازا/g, 'newaza'], [/تاتشي\s*وازا|تاتشيوازا|تاشي\s*وازا/g, 'tachiwaza'], [/راندوري|راندوريه/g, 'randori'],
+  [/كاكاري\s*غيكو|كاكاري\s*جيكو/g, 'kakarigeiko'], [/شياي/g, 'shiai'], [/تاباتا/g, 'tabata']
+];
+// Arabische Wörter auf die Wörter abbilden, die der Parser schon kennt
+const AR_WORDS = {
+  'دقيقه': 'minuten', 'دقايق': 'minuten', 'دقائق': 'minuten', 'د': 'min', 'ثانيه': 'sekunden', 'ثواني': 'sekunden', 'ثوان': 'sekunden', 'ث': 's',
+  'ساعه': 'stunden', 'ساعات': 'stunden',
+  'جوله': 'runden', 'جولات': 'runden', 'راوند': 'runden', 'راوندات': 'runden', 'مره': 'mal', 'مرات': 'mal', 'سيت': 'sets', 'سيتات': 'sets', 'دوره': 'runden', 'دورات': 'runden',
+  'استراحه': 'pause', 'استراحات': 'pause', 'راحه': 'pause', 'بريك': 'pause', 'توقف': 'pause',
+  'تمرين': 'übung', 'تمارين': 'übung', 'هيت': 'hiit', 'فتره': 'pause',
+  'ثم': 'dann', 'بعدين': 'dann', 'بعدها': 'dann', 'بعد': 'dann', 'وبعدين': 'dann', 'وبعدها': 'dann', 'وبعد': 'dann',
+  'مع': 'mit', 'و': 'und', 'لكل': 'je', 'كل': 'je', 'من': 'von', 'في': 'mit', 'على': 'mit', 'ذلك': 'mit', 'لمده': 'mit', 'مده': 'mit',
+  'اعمل': 'bitte', 'اعملي': 'bitte', 'سوي': 'bitte', 'ابدا': 'bitte', 'شغل': 'bitte', 'برنامج': 'programm', 'تدريب': 'training', 'جودو': 'judo',
+  'بدي': 'bitte', 'اريد': 'bitte', 'عايز': 'bitte', 'عاوز': 'bitte', 'لو': 'bitte', 'سمحت': 'bitte', 'فضلك': 'bitte', 'يا': 'bitte', 'لي': 'bitte', 'الي': 'bitte',
+  'جولة': 'runde'
+};
+const arKnown = (w) => AR_NUM[w] !== undefined || AR_DUAL[w] !== undefined || AR_WORDS[w] !== undefined;
+const arMap = (w) => (AR_NUM[w] !== undefined ? String(AR_NUM[w]) : AR_DUAL[w] ?? AR_WORDS[w]);
+
+function arabic(s) {
+  if (!/[؀-ۿ]/.test(s)) return s;
+  s = s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6F0));
+  s = s.replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  s = s.replace(/[،؛]/g, ',').replace(/؟/g, ' ');
+  AR_TERMS.forEach(([re, to]) => { s = s.replace(re, ` ${to} `); });
+  s = s.replace(/(\d)\s*(?=[؀-ۿ])/g, '$1 ').replace(/([؀-ۿ])(?=\d)/g, '$1 ');   // "30ثانيه", "و30"
+  s = s.replace(/(^|\s)(و?)(?:نص|نصف)(?=\s|$)/g, (_, a, wa) => `${a}${wa ? 'und ' : ''}halfx`);   // "نص" / "ونص" = halb
+  s = s.replace(/(^|\s)halfx\s+(دقيقه|ساعه)/g, (_, a, u) => `${a} ${u === 'ساعه' ? '30 minuten' : '30 sekunden'} `);
+  s = s.replace(/(^|\s)ربع\s+ساعه/g, '$1 15 minuten ');
+  s = s.replace(/[\u0600-\u06FF]+/g, (w) => {
+    if (arKnown(w)) return arMap(w);
+    if (w.length > 1 && w[0] === 'و' && arKnown(w.slice(1))) return `und ${arMap(w.slice(1))}`;   // "وثلاثين", "واستراحه"
+    if (w.length > 1 && w[0] === 'ب' && arKnown(w.slice(1))) return arMap(w.slice(1));           // "بدقيقتين"
+    return w;
+  });
+  // Ein Wort allein ("دقيقه") = 1; "خمسه واربعين" = 45; "دقيقه ونص" = 90 s
+  const w = s.split(/\s+/).filter(Boolean); const out = [];
+  w.forEach((x, i) => {
+    if (/^(minuten|sekunden|stunden)$/.test(x) && !/^\d+([.,]\d+)?$/.test(out[out.length - 1] || '')) out.push('1');
+    out.push(x);
+  });
+  s = ` ${out.join(' ')} `;
+  s = s.replace(/ (\d) und ([2-9]0) /g, (_, a, b) => ` ${+a + +b} `);
+  s = s.replace(/ (\d+) minuten und halfx /g, (_, m) => ` ${+m * 60 + 30} sekunden `);
+  return s;
+}
+
 const fmt = (x) => String(x).replace(',', '.');
 
 // Text vereinfachen: Zahlwörter → Ziffern, "halbe Minute" → 30 Sekunden, "2:30" → 150 Sekunden
 function normalize(text) {
-  let s = ` ${String(text || '').toLowerCase()} `;
+  let s = ` ${arabic(String(text || '').toLowerCase())} `;
   s = s.replace(/[!?"„“”()]/g, ' ');
   s = s.replace(/(\d)\s*[x×]\s*(?=\d|[a-zäöü])/g, '$1 x ');        // "3x2 min" → "3 x 2 min"
   s = s.replace(/\b(\d{1,2}):(\d{2})\b/g, (_, m, sec) => ` ${+m * 60 + +sec} sekunden `);
@@ -87,6 +146,8 @@ function roleOf(toks, i) {
     for (let k = from, n = 0; k >= 0 && k < toks.length && n < 3; k += step, n++) {
       const x = toks[k];
       if (x.t !== 'W') return null;
+      // "… und Pause 30 Sekunden": das Wort gehört zur nächsten Zeit, nicht zu dieser
+      if (step > 0 && toks[k + 1]?.t === 'D' && (PAUSE_WORDS.test(x.w) || START_WORDS.test(x.w) || COOL_WORDS.test(x.w))) return null;
       if (PAUSE_WORDS.test(x.w)) return 'pause';
       if (START_WORDS.test(x.w)) return 'start';
       if (COOL_WORDS.test(x.w)) return 'cooldown';

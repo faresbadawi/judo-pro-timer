@@ -75,3 +75,26 @@ test('KI-Antwort wird geprüft und gesäubert', async () => {
   assert.equal(s.repeat, 99);
   assert.equal(s.start, 10);
 });
+
+test('Arabisch: Ziffern, Zahlwörter, Dual-Formen und Judo-Begriffe', () => {
+  const cases = [
+    ['3 جولات، دقيقتين مع 30 ثانية استراحة', 'Randori:120 P:30', 3],
+    ['٣ جولات دقيقتين مع ٣٠ ثانية استراحة', 'Randori:120 P:30', 3],
+    ['ثلاث جولات دقيقتين و30 ثانية راحة', 'Randori:120 P:30', 3],
+    ['جولة 30 دقيقة، جولة دقيقة', 'Randori:1800 Randori:60', 1],
+    ['أربع مرات راندوري 3 دقائق ودقيقة أوتشي كومي، 30 ثانية استراحة', 'Randori:180 Uchi-komi:60 P:30', 4],
+    ['عشر جولات دقيقة ونص واستراحة نص دقيقة', 'Randori:90 P:30', 10],
+    ['اعمل لي برنامج 3 جولات راندوري نيوازا 4 دقائق مع دقيقة استراحة', 'Randori Ne-waza:240 P:60', 3]
+  ];
+  for (const [s, want, rep] of cases) {
+    const r = parseSpoken(s);
+    assert.equal(short(r), want, s);
+    assert.equal(r.repeat, rep, s);
+    assert.equal(r.confident, true, s);
+  }
+  assert.equal(parseSpoken('تاباتا 8 جولات 20 ثانية و10 ثواني استراحة').mode, 'hiit');
+});
+
+test('Pause-Wort vor der eigenen Zeit gehört nicht zur vorigen Zeit', () => {
+  assert.equal(short(parseSpoken('10 Runden 90 Sekunden und Pause 30 Sekunden')), 'Randori:90 P:30');
+});

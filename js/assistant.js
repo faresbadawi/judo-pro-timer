@@ -114,6 +114,12 @@ function recordWithGroq({ onEnd, onError, onState, onLevel }) {
   return { stop };
 }
 
+const STT_PROMPT = {
+  de: 'Judo Training: 3 Runden, 2 Minuten Randori, 30 Sekunden Pause, Uchi-komi, Nage-komi, Ne-waza, Tachi-waza, Kumi-kata.',
+  en: 'Judo training: 3 rounds, 2 minutes randori, 30 seconds rest, uchi-komi, nage-komi, ne-waza, tachi-waza, kumi-kata.',
+  ar: 'تدريب جودو: 3 جولات، دقيقتين راندوري، 30 ثانية استراحة، أوتشي كومي، ناجي كومي، ني وازا، تاتشي وازا، كومي كاتا.'
+};
+
 async function transcribe(blob) {
   const ext = /mp4|aac|m4a/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : 'webm';
   const form = new FormData();
@@ -121,8 +127,8 @@ async function transcribe(blob) {
   form.append('model', STT_MODEL);
   form.append('language', lang());
   form.append('response_format', 'json');
-  // Hilft Whisper bei den Begriffen
-  form.append('prompt', 'Judo Training: Randori, Uchi-komi, Nage-komi, Ne-waza, Tachi-waza, Kumi-kata, Runden, Minuten, Sekunden, Pause.');
+  // Hilft Whisper bei den Begriffen – in der Sprache der App, sonst schreibt Whisper z. B. Arabisch falsch oder übersetzt
+  form.append('prompt', STT_PROMPT[lang()] || STT_PROMPT.de);
   const out = await call('/audio/transcriptions', { method: 'POST', body: form });
   return (out.text || '').trim();
 }
@@ -145,6 +151,7 @@ Bedeutung:
 Regeln:
 - "3 Runden 2 Minuten mit 30 Sekunden Pause" → blocks [randori 120, pause 30], repeat 3. Eine Pause am Ende fällt automatisch weg.
 - "eine Runde 30 Minuten, eine Runde 1 Minute" → blocks [randori 1800, randori 60], repeat 1.
+- Arabisch: "3 جولات دقيقتين مع 30 ثانية استراحة" → blocks [randori 120, pause 30], repeat 3. "دقيقتين" = 2 Minuten, "دقيقة ونص" = 90 s, "نص دقيقة" = 30 s, "جولة/جولات/مرات" = Runden, "استراحة/راحة" = Pause, "أوتشي كومي" = Uchi-komi, "راندوري" = Randori. Arabisch-indische Ziffern (٣٠) wie normale Ziffern lesen. Namen in lateinischer Schreibweise ausgeben (Randori, Uchi-komi).
 - Laufen Abschnitte unterschiedlich oft, die Blöcke ausschreiben statt repeat zu nutzen.
 - Ohne Namen ist ein Arbeitsblock im Judo-Modus kind "randori", name "Randori".
 - repeatPause nur, wenn ausdrücklich eine eigene Pause zwischen den Durchgängen genannt wird.
