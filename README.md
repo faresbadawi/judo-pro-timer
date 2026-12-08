@@ -70,6 +70,10 @@ Alle Pfade sind relativ. Repository auf GitHub anlegen, Code hochladen, unter *S
 | `audio/voice/<jp,de,en,ar>/` | Sprachclips |
 | `tests/` | Tests (`npm test`) |
 
+## Zentrale KI für alle
+
+Damit niemand einen eigenen Schlüssel braucht, kann ein kostenloser Cloudflare Worker den Groq-Schlüssel geheim halten und für alle Nutzer der App mit Groq sprechen. Anleitung: [`cloudflare/README.md`](cloudflare/README.md). Danach die Adresse des Workers in `js/config.js` eintragen. Solange dort nichts steht, gibt es die KI nur mit eigenem Schlüssel.
+
 ## Groq-Schlüssel für die Spracheingabe (kostenlos)
 
 1. Auf **console.groq.com** ein kostenloses Konto anlegen (z. B. mit Google-Konto).

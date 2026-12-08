@@ -114,6 +114,7 @@ export default {
   'set.keyChecking': 'Prüfe …', 'set.keyOk': 'Schlüssel funktioniert',
   'set.keyHelp': 'Kostenlos auf console.groq.com: anmelden, „API Keys“ → „Create API Key“, kopieren und hier einfügen. Der Schlüssel bleibt nur auf diesem Gerät und kommt nicht in die Sicherung.',
   'pe.quickHint': 'Start läuft sofort, ohne zu speichern. Speichern nur, wenn du es behalten willst.', 'pe.nameOpt': 'Name (freiwillig)',
+  'set.aiShared': 'Die KI ist für alle eingeschaltet – nichts weiter nötig. Ein eigener Groq-Schlüssel ist freiwillig (z. B. wenn das gemeinsame Limit erreicht ist).',
   'set.offline': 'Funktioniert offline',
   'data.imported': '{n} Einträge eingespielt', 'data.invalid': 'Datei ungültig', 'data.notBackup': 'Das ist keine Sicherung dieser App.'
 };

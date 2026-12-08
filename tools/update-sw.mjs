@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const root = path.resolve(import.meta.dirname, '..');
-const skip = new Set(['.git', 'tools', 'tests', 'sw.js', 'README.md', '.gitignore', '.nojekyll', '.claude', 'node_modules', 'docs', 'package.json']);
+const skip = new Set(['.git', 'tools', 'tests', 'sw.js', 'README.md', '.gitignore', '.nojekyll', '.claude', 'node_modules', 'docs', 'package.json', 'cloudflare']);
 
 function walk(dir, rel = '') {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

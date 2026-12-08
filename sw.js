@@ -1,7 +1,7 @@
 // Service Worker: legt alle App-Dateien beim ersten Besuch im Cache ab -> komplett offline nutzbar.
 // Die Liste wird von `node tools/update-sw.mjs` erzeugt (vor jedem Veröffentlichen ausführen).
 /* BEGIN GENERATED */
-const CACHE = 'judo-32715a8a3a';
+const CACHE = 'judo-76f50804db';
 const FILES = [
   "./",
   "./audio/applause.mp3",
@@ -37,6 +37,7 @@ const FILES = [
   "./js/app.js",
   "./js/assistant.js",
   "./js/audio.js",
+  "./js/config.js",
   "./js/engine/clock.js",
   "./js/engine/interval.js",
   "./js/engine/program.js",

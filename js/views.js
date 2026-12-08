@@ -200,7 +200,7 @@ export function voiceSheet(startMode = 'judo') {
       h('div', { class: 'btn-row' }, h('button', { type: 'button', class: 'btn', onclick: run }, icon('check'), t('voice.understand'))),
       modeBox,
       resultBox,
-      !assistant.hasKey() ? h('p', { class: 'muted small voice-key' }, t('voice.keyHint'), ' ', h('button', { type: 'button', class: 'linkish', onclick: () => { stop(); sheet.close(); go('#/settings'); } }, t('voice.toSettings'))) : null),
+      !assistant.hasAI() ? h('p', { class: 'muted small voice-key' }, t('voice.keyHint'), ' ', h('button', { type: 'button', class: 'linkish', onclick: () => { stop(); sheet.close(); go('#/settings'); } }, t('voice.toSettings'))) : null),
     foot: [footBtns.edit, footBtns.save, footBtns.start],
     onClose: () => stop()
   });
@@ -681,7 +681,7 @@ export function settingsView() {
       soundRow(t('set.countSound'), 'hiitCount', audio.COUNT_IDS),
       soundRow(t('set.endCountSound'), 'hiitEndCount', audio.END_COUNT_IDS, t('set.endCountHint'))),
     h('h3', { class: 'sec-title' }, t('set.ai')),
-    h('p', { class: 'muted hint' }, t('set.aiHint')),
+    h('p', { class: 'muted hint' }, t(assistant.shared() ? 'set.aiShared' : 'set.aiHint')),
     h('div', { class: 'card' }, (() => {
       const keyStatus = h('p', { class: 'muted small', role: 'status', style: 'margin:8px 0 0' }, S.groqKey ? t('set.keySaved') : '');
       const keyInput = h('input', { type: 'password', class: 'key-input', value: S.groqKey || '', placeholder: 'gsk_…', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('set.key') });

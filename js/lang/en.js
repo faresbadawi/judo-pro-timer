@@ -114,6 +114,7 @@ export default {
   'set.keyChecking': 'Checking …', 'set.keyOk': 'Key works',
   'set.keyHelp': 'Free at console.groq.com: sign in, "API Keys" → "Create API Key", copy and paste it here. The key stays on this device only and is not included in backups.',
   'pe.quickHint': 'Start runs right away without saving. Save only if you want to keep it.', 'pe.nameOpt': 'Name (optional)',
+  'set.aiShared': 'AI is switched on for everyone – nothing else needed. Your own Groq key is optional (e.g. if the shared limit is reached).',
   'set.offline': 'works offline',
   'data.imported': '{n} entries restored', 'data.invalid': 'Invalid file', 'data.notBackup': 'This is not a backup of this app.'
 };

@@ -1,9 +1,10 @@
 // Sprachassistent: Sprache aufnehmen → Text → Ablauf.
-// Einfache Sätze versteht die App selbst (offline). Mit einem kostenlosen Groq-Schlüssel (console.groq.com)
-// hört Groq Whisper zu und ein Groq-Sprachmodell versteht auch freie Sätze. Der Schlüssel bleibt auf dem Gerät.
+// Einfache Sätze versteht die App selbst (offline). Mit KI (zentraler Worker oder eigener Groq-Schlüssel)
+// hört Groq Whisper zu und ein Groq-Sprachmodell versteht auch freie Sätze. Ein eigener Schlüssel bleibt auf dem Gerät.
 import { parseSpoken } from './engine/voice-parse.js';
 import * as store from './store.js';
 import { lang } from './i18n.js';
+import { AI_PROXY } from './config.js';
 
 const API = 'https://api.groq.com/openai/v1';
 const STT_MODEL = 'whisper-large-v3-turbo';
@@ -12,17 +13,22 @@ const CHAT_MODELS = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/g
 
 export const key = () => (store.settings().groqKey || '').trim();
 export const hasKey = () => !!key();
+// KI nutzbar: mit eigenem Schlüssel direkt bei Groq, sonst über den zentralen Worker (falls eingerichtet)
+export const shared = () => !!AI_PROXY;
+export const hasAI = () => hasKey() || shared();
+const base = () => (hasKey() ? API : AI_PROXY.replace(/\/+$/, '') + '/openai/v1');
 
 /* ---------- Fehler ---------- */
 
 async function call(path, init) {
   if (!navigator.onLine) throw new Error('ai.offline');
   let res;
-  try { res = await fetch(API + path, { ...init, headers: { Authorization: `Bearer ${key()}`, ...(init.headers || {}) } }); } catch { throw new Error('ai.offline'); }
+  const auth = hasKey() ? { Authorization: `Bearer ${key()}` } : {};
+  try { res = await fetch(base() + path, { ...init, headers: { ...auth, ...(init.headers || {}) } }); } catch { throw new Error('ai.offline'); }
   if (res.ok) return res.json();
   let msg = '';
   try { msg = (await res.json())?.error?.message || ''; } catch { /* kein JSON */ }
-  const err = new Error(res.status === 401 || res.status === 403 ? 'ai.badKey' : res.status === 429 ? 'ai.busy' : 'ai.failed');
+  const err = new Error((res.status === 401 || res.status === 403) && hasKey() ? 'ai.badKey' : res.status === 429 ? 'ai.busy' : 'ai.failed');
   err.status = res.status; err.detail = msg;
   throw err;
 }
@@ -36,13 +42,13 @@ export async function checkKey() {
 
 const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
 const canRecord = () => typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
-export const canListen = () => (hasKey() && canRecord()) || !!SR;
+export const canListen = () => (hasAI() && canRecord()) || !!SR;
 const SPEECH_LANG = { de: 'de-DE', en: 'en-US', ar: 'ar-SA' };
 
 // Mit Groq-Schlüssel: Aufnahme → Groq Whisper (versteht Judo-Begriffe und Arabisch besser).
 // Ohne Schlüssel: Spracherkennung des Browsers. onText(text) laufend, onEnd(text) am Schluss.
 export function listen(handlers) {
-  if (hasKey() && canRecord()) return recordWithGroq(handlers);
+  if (hasAI() && canRecord()) return recordWithGroq(handlers);
   return listenWithBrowser(handlers);
 }
 
@@ -199,12 +205,12 @@ export async function understand(text, mode) {
   const local = parseSpoken(text, { mode });
   const localOk = local.blocks.some((b) => b.kind !== 'pause');
   if (local.confident && localOk) return { spec: local, source: 'local' };
-  if (hasKey()) {
+  if (hasAI()) {
     try { return { spec: await askGroq(text, local.mode), source: 'ai' }; } catch (err) {
       if (localOk) return { spec: local, source: 'local', warning: err.message };
       throw err;
     }
   }
   if (localOk) return { spec: local, source: 'local', warning: 'ai.noKeyHint' };
-  throw new Error(hasKey() ? 'ai.notUnderstood' : 'ai.notUnderstoodNoKey');
+  throw new Error(hasAI() ? 'ai.notUnderstood' : 'ai.notUnderstoodNoKey');
 }
