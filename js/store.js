@@ -28,7 +28,7 @@ export const DEFAULT_SETTINGS = {
   applause: true,          // Applaus am Ende des Trainings
   vibrate: true,
   keepAwake: true,
-  claudeKey: '',           // eigener Claude-API-Schlüssel für die Spracheingabe (bleibt auf dem Gerät, nicht in der Sicherung)
+  groqKey: '',             // eigener (kostenloser) Groq-Schlüssel für die Spracheingabe (bleibt auf dem Gerät, nicht in der Sicherung)
   v2: true,
   v3: true,
   v4: true,
@@ -170,7 +170,7 @@ export function clearHistory() { state.history = []; commit(); }
 
 // Der API-Schlüssel kommt nie in die Sicherungsdatei
 export function exportData() {
-  const { claudeKey, ...settings } = state.settings;
+  const { groqKey, ...settings } = state.settings;
   return JSON.stringify({ app: 'judo-pro-timer', version: 1, items: state.items, settings }, null, 1);
 }
 export function importData(text) {
@@ -181,7 +181,7 @@ export function importData(text) {
     const i = state.items.findIndex((x) => x.id === it.id);
     if (i >= 0) state.items[i] = it; else state.items.push(it);
   }
-  if (d.settings) { const { claudeKey, ...rest } = d.settings; state.settings = { ...state.settings, ...rest }; }
+  if (d.settings) { const { groqKey, ...rest } = d.settings; state.settings = { ...state.settings, ...rest }; }
   commit();
   return d.items.length;
 }

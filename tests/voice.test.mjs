@@ -64,3 +64,14 @@ test('Spec → Judo-Programm mit richtiger Gesamtzeit', () => {
   // 3 × 2:00 Randori, 2 × 0:30 Pause (die letzte entfällt), 10 s Countdown
   assert.equal(programTotals(p).seconds, 3 * 120 + 2 * 30 + 10);
 });
+
+test('KI-Antwort wird geprüft und gesäubert', async () => {
+  const { cleanSpec } = await import('../js/assistant.js');
+  assert.equal(cleanSpec({ understood: false, blocks: [] }, 'judo'), null);
+  assert.equal(cleanSpec({ understood: true, blocks: [{ kind: 'pause', name: '', dur: 30 }] }, 'judo'), null);
+  const s = cleanSpec({ understood: true, mode: 'x', blocks: [{ kind: 'exercise', name: 'Liegestütze', dur: '30' }, { kind: 'pause', dur: 15 }, { kind: 'randori', dur: -5 }], repeat: 400 }, 'hiit');
+  assert.equal(s.mode, 'hiit');
+  assert.deepEqual(s.blocks, [{ kind: 'exercise', name: 'Liegestütze', dur: 30 }, { kind: 'pause', name: '', dur: 15 }]);
+  assert.equal(s.repeat, 99);
+  assert.equal(s.start, 10);
+});

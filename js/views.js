@@ -156,7 +156,7 @@ export function voiceSheet(startMode = 'judo') {
       h('ul', { class: 'voice-list' }, rows),
       it.kind === 'program' && it.repeat > 1 ? h('p', { class: 'voice-repeat' }, icon('repeat'), t('voice.repeat', { n: it.repeat })) : null,
       it.kind === 'hiit' && it.exercises.length > 12 ? h('p', { class: 'muted small' }, `+ ${it.exercises.length - 12}`) : null,
-      h('p', { class: 'muted small voice-src' }, t(result.source === 'claude' ? 'voice.byClaude' : 'voice.byApp'))),
+      h('p', { class: 'muted small voice-src' }, t(result.source === 'ai' ? 'voice.byAi' : 'voice.byApp'))),
     result.warning ? h('p', { class: 'muted small voice-warn' }, tm(result.warning)) : null);
   };
 
@@ -179,7 +179,8 @@ export function voiceSheet(startMode = 'judo') {
     rec = assistant.listen({
       onText: (text) => { input.value = text; },
       onEnd: (text) => { rec = null; micBtn.classList.remove('on'); if (text) { input.value = text; run(); } else if (status.textContent === t('voice.listening')) setStatus(t('voice.tapToTalk')); },
-      onError: (code) => { rec = null; micBtn.classList.remove('on'); setStatus(t('voice.' + code)); }
+      onState: (st) => { if (st === 'transcribing') { micBtn.classList.remove('on'); setStatus(t('voice.transcribing')); } },
+      onError: (code) => { rec = null; micBtn.classList.remove('on'); setStatus(t(code.startsWith('ai.') ? code : 'voice.' + code)); }
     });
     if (rec) { micBtn.classList.add('on'); setStatus(t('voice.listening')); }
   }
@@ -682,22 +683,22 @@ export function settingsView() {
     h('h3', { class: 'sec-title' }, t('set.ai')),
     h('p', { class: 'muted hint' }, t('set.aiHint')),
     h('div', { class: 'card' }, (() => {
-      const keyStatus = h('p', { class: 'muted small', role: 'status', style: 'margin:8px 0 0' }, S.claudeKey ? t('set.keySaved') : '');
-      const keyInput = h('input', { type: 'password', class: 'key-input', value: S.claudeKey || '', placeholder: 'sk-ant-…', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('set.key') });
+      const keyStatus = h('p', { class: 'muted small', role: 'status', style: 'margin:8px 0 0' }, S.groqKey ? t('set.keySaved') : '');
+      const keyInput = h('input', { type: 'password', class: 'key-input', value: S.groqKey || '', placeholder: 'gsk_…', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('set.key') });
       const saveKey = async () => {
         const v = keyInput.value.trim();
-        store.settings().claudeKey = v;
-        if (!v) { set({ claudeKey: '' }); return; }
+        store.settings().groqKey = v;
+        if (!v) { set({ groqKey: '' }); return; }
         keyStatus.textContent = t('set.keyChecking');
         const r = await assistant.checkKey();
-        set({ claudeKey: v });
+        set({ groqKey: v });
         toast(r.ok ? t('set.keyOk') : tm(r.error));
       };
       return [
         h('label', { class: 'field', style: 'margin-bottom:8px' }, h('span', {}, t('set.key')), keyInput),
         h('div', { class: 'btn-row' },
           h('button', { type: 'button', class: 'btn primary', onclick: saveKey }, icon('check'), t('set.keySave')),
-          S.claudeKey ? h('button', { type: 'button', class: 'btn danger ghost', onclick: () => set({ claudeKey: '' }) }, icon('trash'), t('set.keyRemove')) : null),
+          S.groqKey ? h('button', { type: 'button', class: 'btn danger ghost', onclick: () => set({ groqKey: '' }) }, icon('trash'), t('set.keyRemove')) : null),
         keyStatus,
         h('p', { class: 'muted small', style: 'margin:10px 0 0' }, t('set.keyHelp'))];
     })()),

@@ -17,7 +17,7 @@ Trainer-Timer für den Judo-Alltag als Web-App (PWA): läuft im Browser, lässt 
 - „eine Runde 30 Minuten, eine Runde 1 Minute“ → zwei Randori hintereinander
 - „4 mal Randori 3 Minuten und 1 Minute Uchikomi, 30 Sekunden Pause“
 
-Die App zeigt eine Vorschau; danach **Start** (ohne Speichern), **Bearbeiten** oder **Speichern**. Einfache Sätze (Deutsch, Englisch) versteht die App selbst, auch offline. Für freie oder arabische Sätze hilft **Claude**, wenn in den Optionen unter *Spracheingabe mit KI* ein eigener API-Schlüssel eingetragen ist (siehe unten). Die Spracherkennung selbst macht der Browser (Chrome, Safari); wo das nicht geht, kann man tippen oder das Mikrofon der Tastatur nutzen.
+Die App zeigt eine Vorschau; danach **Start** (ohne Speichern), **Bearbeiten** oder **Speichern**. Einfache Sätze (Deutsch, Englisch) versteht die App selbst, auch offline. Mit einem **kostenlosen Groq-Schlüssel** (siehe unten) hört Groq zu und versteht auch freie oder arabische Sätze. Ohne Schlüssel macht der Browser die Spracherkennung (Chrome, Safari); wo das nicht geht, kann man tippen oder das Mikrofon der Tastatur nutzen.
 
 **Schnellstart ohne Speichern:** Bei einem neuen Programm oder HIIT-Timer läuft *Start* sofort, ohne dass etwas gespeichert wird. Ein Name ist freiwillig – wer speichert, ohne einen Namen einzugeben, bekommt einen Namen aus dem Inhalt (z. B. „Randori 2:00 · Pause 0:30 × 3“).
 
@@ -62,8 +62,7 @@ Alle Pfade sind relativ. Repository auf GitHub anlegen, Code hochladen, unter *S
 | `js/engine/interval.js` | HIIT-Phasen und der Läufer (Pause, Weiter, Zurück, Anpassen, Ton-Plan) |
 | `js/audio.js`, `js/session.js` | Töne und Ablauf (Timer-Schleife, Wake Lock, Verlauf) |
 | `js/views.js`, `js/ui.js`, `css/style.css` | Oberflächen und Design |
-| `js/engine/voice-parse.js`, `js/assistant.js` | Spracheingabe: Sätze offline verstehen, sonst Claude fragen; Spracherkennung des Browsers |
-| `js/vendor/` | Claude-SDK (gebündelt, wird nur bei Bedarf geladen) |
+| `js/engine/voice-parse.js`, `js/assistant.js` | Spracheingabe: Sätze offline verstehen, sonst Groq fragen; Aufnahme (Groq Whisper) oder Spracherkennung des Browsers |
 | `js/judo-terms.js` | Judo-Wörterbuch: erkennt getippte Begriffe (Uchi-komi, Randori …), schlägt sie vor und kennt ihre Ansage |
 | `audio/voice/names/` | gesprochene Namen von Übungen (Uchi-komi, Belastung), werden vor dem Hajime angesagt |
 | `js/lang/*.js`, `js/i18n.js` | Übersetzungen (de, en, ar) |
@@ -71,14 +70,15 @@ Alle Pfade sind relativ. Repository auf GitHub anlegen, Code hochladen, unter *S
 | `audio/voice/<jp,de,en,ar>/` | Sprachclips |
 | `tests/` | Tests (`npm test`) |
 
-## Claude-Schlüssel für die Spracheingabe
+## Groq-Schlüssel für die Spracheingabe (kostenlos)
 
-1. Auf **platform.claude.com** anmelden (Claude-Konsole; das ist ein eigenes Konto neben claude.ai, die Abrechnung läuft getrennt).
-2. Unter *Billing* Guthaben aufladen (einige claude.ai-Abos enthalten monatliches API-Guthaben, das man dort verknüpfen kann).
-3. Unter *API Keys* → *Create Key* einen Schlüssel erstellen und kopieren (beginnt mit `sk-ant-`).
-4. In der App: Optionen → *Spracheingabe mit KI* → Schlüssel einfügen → *Speichern und prüfen*.
+1. Auf **console.groq.com** ein kostenloses Konto anlegen (z. B. mit Google-Konto).
+2. Links *API Keys* → *Create API Key*, einen Namen eingeben (z. B. „Judo Timer“) und den Schlüssel kopieren (beginnt mit `gsk_`, wird nur einmal angezeigt).
+3. In der App: Optionen → *Spracheingabe mit KI* → Schlüssel einfügen → *Speichern und prüfen*.
 
-Der Schlüssel liegt nur im Speicher des Browsers auf diesem Gerät, steht nicht im Code und kommt nicht in die Sicherungsdatei. Die App fragt Claude nur bei Sätzen, die sie selbst nicht sicher versteht (Modell `claude-opus-5-5`, wenige Cent-Bruchteile pro Satz). Das Claude-SDK ist unter `js/vendor/` mitgeliefert (Apache-2.0).
+Mit Schlüssel nimmt die App die Sprache auf und lässt sie von **Groq Whisper** (`whisper-large-v3-turbo`) in Text umwandeln – das erkennt Judo-Begriffe und Arabisch besser als der Browser. Sätze, die die App nicht selbst sicher versteht, gehen an ein Groq-Sprachmodell (`openai/gpt-oss-120b`, ersatzweise `llama-3.3-70b-versatile`). Die kostenlose Stufe von Groq hat Grenzen pro Minute und Tag, für ein Training reicht das locker.
+
+Der Schlüssel liegt nur im Speicher des Browsers auf diesem Gerät, steht nicht im Code und kommt nicht in die Sicherungsdatei.
 
 ## Stimmen und Quellen
 
