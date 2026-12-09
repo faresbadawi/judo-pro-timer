@@ -56,8 +56,14 @@ h1, h2, h3 { margin: 0; letter-spacing: -.01em; }
 :focus-visible { outline: 3px solid var(--accent-2); outline-offset: 2px; border-radius: 10px; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
-.page { max-width: 720px; margin: 0 auto; padding: calc(24px + var(--safe-t)) 16px calc(28px + var(--safe-b)); animation: pageIn .28s ease; }
-@keyframes pageIn { from { opacity: 0; transform: translateY(8px); } }
+.page { max-width: 720px; margin: 0 auto; padding: calc(24px + var(--safe-t)) 16px calc(28px + var(--safe-b)); }
+/* Seitenwechsel: nur sanft einblenden, ohne transform auf .page (sonst springen fixierte Leiste/Plus mit) */
+.page > :not(.tabbar):not(.fab):not(.tab-hill) { animation: pageIn .22s ease-out both; }
+.page.no-anim > * { animation: none; }
+.page > .home-body.swap-in { animation: tabIn .18s ease-out both; }
+@keyframes pageIn { from { opacity: 0; } }
+@keyframes tabIn { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .page > *, .page > .home-body.swap-in { animation: none !important; } }
 
 /* ===== Bausteine ===== */
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
@@ -158,7 +164,8 @@ input[type=range] { width: 150px; accent-color: var(--accent); }
 
 /* ===== Lauf-Bildschirm ===== */
 body.on-run { overflow: hidden; }
-body.on-run .page { padding: 0; max-width: none; animation: none; }
+body.on-run .page { padding: 0; max-width: none; }
+body.on-run .page > * { animation: none; }
 .run {
   --tint: var(--accent);
   position: fixed; inset: 0; z-index: 20; display: grid; grid-template-rows: auto auto 1fr auto; color: var(--text);

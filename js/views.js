@@ -108,21 +108,23 @@ export function homeView(tab = 'judo') {
   const listBox = h('div', { class: 'blocks' });
   const order = [...list];
   fill(listBox, order.map((it, i) => itemCard(it, (e, card) => startDrag(e, card, order.indexOf(it), listBox, order, () => store.setOrder(isHiit ? 'hiit' : 'program', order.map((x) => x.id))))));
-  const tabBtn = (key, ic, label, hash) => h('button', { type: 'button', class: 'tab' + (tab === key ? ' active' : ''), 'aria-current': tab === key ? 'page' : null, onclick: () => go(hash) }, icon(ic), h('span', {}, label));
+  const tabBtn = (key, ic, label, hash) => h('button', { type: 'button', 'data-tab': key, class: 'tab' + (tab === key ? ' active' : ''), 'aria-current': tab === key ? 'page' : null, onclick: () => go(hash) }, icon(ic), h('span', {}, label));
   return h('div', { class: 'page home has-tabs' },
     h('header', { class: 'brand-bar' },
       h('div', { class: 'brand' }, h('span', { class: 'mark' }, icon('belt')), h('div', {}, h('b', {}, 'JUDO PRO TIMER'), h('small', {}, t('home.tagline')))),
       h('div', { class: 'bar-actions' }, iconBtn('history', t('hist.title'), () => go('#/history')), iconBtn('gear', t('set.title'), () => go('#/settings')))),
     live ? h('button', { type: 'button', class: 'live-banner', onclick: () => go('#/run') }, icon('timer'), h('span', {}, `${t('home.running')}: ${store.itemName(sess.session.item)}`), icon('next', 'flip')) : null,
-    h('div', { class: 'sec-head' }, h('h2', {}, t(isHiit ? 'home.hiit' : 'home.programs')), h('p', { class: 'muted small' }, t(isHiit ? 'home.hiitSub' : 'home.programsSub'))),
-    list.length ? listBox : h('div', { class: 'empty' }, icon(isHiit ? 'bolt' : 'belt'), h('p', {}, t('home.empty'))),
+    // Nur dieser Teil wechselt beim Umschalten Judo/HIIT; Kopf, Plus und Leiste bleiben stehen
+    h('div', { class: 'home-body', 'data-tab': tab },
+      h('div', { class: 'sec-head' }, h('h2', {}, t(isHiit ? 'home.hiit' : 'home.programs')), h('p', { class: 'muted small' }, t(isHiit ? 'home.hiitSub' : 'home.programsSub'))),
+      list.length ? listBox : h('div', { class: 'empty' }, icon(isHiit ? 'bolt' : 'belt'), h('p', {}, t('home.empty')))),
     h('button', { type: 'button', class: 'fab', 'aria-label': t(isHiit ? 'home.newHiit' : 'home.newProgram'), title: t(isHiit ? 'home.newHiit' : 'home.newProgram'), onclick: () => go(isHiit ? '#/hiit/new' : '#/program/new') }, icon('plus')),
     h('nav', { class: 'tabbar', 'aria-label': t('app.title') },
       tabBtn('judo', 'belt', t('tab.judo'), '#/'),
       // Mikrofon in der Mitte: sitzt auf einem kleinen Hügel der Leiste, immer erreichbar
       h('div', { class: 'tab-hill' },
         svgHill(),
-        (() => { const b = h('button', { type: 'button', class: 'tab-mic', 'aria-label': t('voice.holdToTalk'), title: t('voice.holdToTalk') }, h('span', { class: 'vo-ic mic' }, icon('mic')), h('span', { class: 'vo-ic send' }, icon('send'))); bindTabMic(b, () => (isHiit ? 'hiit' : 'judo')); return b; })()),
+        (() => { const b = h('button', { type: 'button', class: 'tab-mic', 'aria-label': t('voice.holdToTalk'), title: t('voice.holdToTalk') }, h('span', { class: 'vo-ic mic' }, icon('mic')), h('span', { class: 'vo-ic send' }, icon('send'))); bindTabMic(b, () => ((location.hash || '').startsWith('#/hiit') ? 'hiit' : 'judo')); return b; })()),
       tabBtn('hiit', 'bolt', t('tab.hiit'), '#/hiit')));
 }
 

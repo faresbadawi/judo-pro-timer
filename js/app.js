@@ -18,9 +18,35 @@ function applyLook() {
 }
 
 let currentCleanup = null;
+const homeTab = (kind, id) => (!kind ? 'judo' : kind === 'hiit' && !id ? 'hiit' : null);
+const tabScroll = {};
+
+// Judo <-> HIIT: nur den Inhalt austauschen, Leiste/Plus/Kopf bleiben stehen (kein Neuaufbau, kein Ruckeln)
+function switchHomeTab(tab) {
+  const app = $('app');
+  const page = app.firstElementChild;
+  const oldBody = page?.classList.contains('home') && page.querySelector(':scope > .home-body');
+  if (!oldBody || oldBody.dataset.tab === tab) return false;
+  tabScroll[oldBody.dataset.tab] = window.scrollY;
+  const view = homeView(tab);
+  const newBody = view.querySelector(':scope > .home-body');
+  newBody.classList.add('swap-in');
+  oldBody.replaceWith(newBody);
+  page.querySelector(':scope > .fab')?.replaceWith(view.querySelector(':scope > .fab'));
+  page.querySelectorAll('.tabbar .tab').forEach((b) => {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  window.scrollTo(0, tabScroll[tab] || 0);
+  return true;
+}
+
 function route() {
   const [, kind, id] = (location.hash || '#/').split('/');
   const app = $('app');
+  const tab = homeTab(kind, id);
+  if (tab && !currentCleanup && switchHomeTab(tab)) return;
   currentCleanup?.(); currentCleanup = null;
   let view;
   if (kind === 'program') view = programEditor(id || 'new');
@@ -34,8 +60,11 @@ function route() {
   document.body.classList.toggle('on-run', kind === 'run');
   fill(app, view);
   currentCleanup = view.__cleanup || null;
-  window.scrollTo(0, 0);
+  window.scrollTo(0, tab ? (tabScroll[tab] || 0) : 0);
 }
+
+// Vollständig neu aufbauen (z. B. nach geänderten Daten), auch auf der Startseite
+function rebuild() { const a = $('app'); a.replaceChildren(); route(); a.firstElementChild?.classList.add('no-anim'); }
 
 async function init() {
   store.init();
@@ -44,7 +73,7 @@ async function init() {
     applyLook();
     // Einstellungen/Daten haben sich geändert: aktuelle Seite neu aufbauen (nicht den laufenden Timer)
     if (!(location.hash || '').startsWith('#/run')) {
-      const y = window.scrollY; route(); window.scrollTo(0, y);
+      const y = window.scrollY; rebuild(); window.scrollTo(0, y);
     }
   });
   window.addEventListener('hashchange', route);
