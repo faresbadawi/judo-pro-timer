@@ -7,7 +7,8 @@ import { lang } from './i18n.js';
 import { AI_PROXY } from './config.js';
 
 const API = 'https://api.groq.com/openai/v1';
-const STT_MODEL = 'whisper-large-v3-turbo';
+// Das große Modell (nicht turbo) erkennt Arabisch und gemischte Sprache deutlich genauer
+const STT_MODEL = 'whisper-large-v3';
 // Erstes verfügbares Modell wird genommen (falls Groq eines abschaltet, springt das nächste ein)
 const CHAT_MODELS = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b'];
 
@@ -57,7 +58,7 @@ export function listen(handlers) {
   return r && { ...r, via: 'browser' };
 }
 
-function listenWithBrowser({ onText, onEnd, onError }) {
+function listenWithBrowser({ onText, onEnd, onError, autoStop = true }) {
   if (!SR) { onError?.('noSpeech'); return null; }
   const rec = new SR();
   rec.lang = SPEECH_LANG[fixedLang() || lang()] || 'de-DE';
@@ -66,7 +67,7 @@ function listenWithBrowser({ onText, onEnd, onError }) {
   let finalText = '';
   // Länger reden: erst nach 3 s ohne neue Wörter beenden
   let quiet = null;
-  const hush = (ms = 3000) => { clearTimeout(quiet); quiet = setTimeout(() => { try { rec.stop(); } catch { /* schon beendet */ } }, ms); };
+  const hush = (ms = 3000) => { clearTimeout(quiet); if (!autoStop) return; quiet = setTimeout(() => { try { rec.stop(); } catch { /* schon beendet */ } }, ms); };
   rec.onresult = (e) => {
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -77,28 +78,31 @@ function listenWithBrowser({ onText, onEnd, onError }) {
     hush();
   };
   rec.onerror = (e) => onError?.(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'micDenied' : e.error === 'no-speech' ? 'noSpeechHeard' : e.error === 'network' ? 'offline' : 'speechFailed');
-  rec.onend = () => { clearTimeout(quiet); onEnd?.(finalText.trim()); };
+  let canceled = false;
+  rec.onend = () => { clearTimeout(quiet); onEnd?.(canceled ? '' : finalText.trim(), { canceled }); };
   try { rec.start(); hush(8000); setTimeout(() => { try { rec.stop(); } catch { /* */ } }, MAX_TALK); } catch { onError?.('speechFailed'); return null; }
-  return { stop: () => rec.stop() };
+  return { stop: () => rec.stop(), cancel: () => { canceled = true; try { rec.abort(); } catch { /* schon beendet */ } } };
 }
 
 // Aufnahme stoppt von selbst nach Stille (oder nach 2 Minuten, oder beim Tippen auf den Kreis).
 // Kurze Denkpausen beenden die Aufnahme nicht: Wer schon länger redet, bekommt mehr Zeit zum Nachdenken.
 const MAX_TALK = 120000;
 const silenceLimit = (talked) => (talked > 8000 ? 3500 : 2500);
-function recordWithGroq({ onEnd, onError, onState, onLevel, onTick }) {
+function recordWithGroq({ onEnd, onError, onState, onLevel, onTick, autoStop = true }) {
+  let canceled = false;
   let stopped = false; let stream = null; let rec = null; let ctx = null; let timer = null;
   const chunks = [];
   const cleanup = () => { clearInterval(timer); stream?.getTracks().forEach((tr) => tr.stop()); ctx?.close().catch(() => {}); };
   const stop = () => { if (stopped) return; stopped = true; if (rec && rec.state !== 'inactive') rec.stop(); else cleanup(); };
   (async () => {
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { onError?.('micDenied'); return; }
-    if (stopped) { cleanup(); onEnd?.(''); return; }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); } catch { onError?.('micDenied'); return; }
+    if (stopped) { cleanup(); onEnd?.('', { canceled }); return; }
     // Niedrige Bitrate: auch 2 Minuten Sprache bleiben eine kleine Datei
-    try { rec = new MediaRecorder(stream, { audioBitsPerSecond: 32000 }); } catch { rec = new MediaRecorder(stream); }
+    try { rec = new MediaRecorder(stream, { audioBitsPerSecond: 48000 }); } catch { rec = new MediaRecorder(stream); }
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
       cleanup();
+      if (canceled) { onEnd?.('', { canceled: true }); return; }
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
       if (blob.size < 2000) { onEnd?.(''); return; }
       onState?.('transcribing');
@@ -122,11 +126,11 @@ function recordWithGroq({ onEnd, onError, onState, onLevel, onTick }) {
         if (now - t0 < 600) noise = Math.min(25, Math.max(noise, peak));
         const loud = peak > Math.max(14, noise * 1.6);
         if (loud) { lastLoud = now; if (!spoke) firstLoud = now; spoke = true; }
-        if ((spoke && now - lastLoud > silenceLimit(now - firstLoud)) || (!spoke && now - t0 > 8000) || now - t0 > MAX_TALK) stop();
+        if (now - t0 > MAX_TALK || (autoStop && ((spoke && now - lastLoud > silenceLimit(now - firstLoud)) || (!spoke && now - t0 > 8000)))) stop();
       }, 100);
     } catch { timer = setTimeout(stop, MAX_TALK); }
   })();
-  return { stop };
+  return { stop, cancel: () => { canceled = true; stop(); } };
 }
 
 const STT_PROMPT = {
@@ -137,6 +141,9 @@ const STT_PROMPT = {
   auto: 'Randori, Uchi-komi, Nage-komi, Ne-waza, Tachi-waza, Kumi-kata, Tabata.'
 };
 
+// Von Whisper erkannte Sprache der letzten Aufnahme (Hinweis für die KI)
+let spokenLang = null;
+
 async function transcribe(blob) {
   const ext = /mp4|aac|m4a/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : 'webm';
   const form = new FormData();
@@ -144,10 +151,12 @@ async function transcribe(blob) {
   form.append('model', STT_MODEL);
   const fixed = fixedLang();
   if (fixed) form.append('language', fixed);
-  form.append('response_format', 'json');
-  // Hilft Whisper bei den Begriffen – in der Sprache der App, sonst schreibt Whisper z. B. Arabisch falsch oder übersetzt
+  form.append('response_format', 'verbose_json');
+  form.append('temperature', '0');
+  // Hilft Whisper bei den Begriffen (bei fester Sprache in dieser Sprache)
   form.append('prompt', STT_PROMPT[fixed || 'auto']);
   const out = await call('/audio/transcriptions', { method: 'POST', body: form });
+  spokenLang = out.language || fixed || null;
   return (out.text || '').trim();
 }
 
@@ -175,7 +184,8 @@ Regeln:
 - repeatPause nur, wenn ausdrücklich eine eigene Pause zwischen den Durchgängen genannt wird.
 - Nichts erfinden: start 10, cooldown 0, repeatPause 0, wenn nicht genannt.
 - Lange Beschreibungen mit mehreren Teilen (Aufwärmen, Hauptteil, Abschluss, Dehnen) vollständig als Blöcke in der richtigen Reihenfolge ausschreiben. Aufwärmen, Dehnen, Kraft usw. sind kind "exercise" mit Namen in der Sprache des Sprechers; Judo-Begriffe in lateinischer Schreibweise.
-- Der Sprecher kann Deutsch, Englisch, Arabisch oder gemischt sprechen; die Sprache des Satzes ist egal.
+- Der Sprecher kann JEDE Sprache sprechen (Deutsch, Englisch, Arabisch, Französisch, Türkisch, Russisch …) oder gemischt; die Sprache ist egal. Zahlen können als Wörter in jeder Sprache kommen.
+- Der Text stammt aus einer Spracherkennung: Rechne mit Hörfehlern, falschen Wortgrenzen und fehlenden Satzzeichen und überlege, was ein Judo-Trainer gemeint hat. Bei unklaren Zahlen den üblichsten Trainingswert nehmen (Randori 2–5 Minuten, Pausen 15 Sekunden bis 2 Minuten).
 - Wird ein "Bisheriger Ablauf" mitgeschickt und der Satz ist eine Änderung oder Ergänzung (z. B. "Pause 1 Minute", "eine Runde mehr", "am Ende noch 5 Minuten Ne-waza", "ohne Uchi-komi"), gib den vollständigen geänderten Ablauf zurück und behalte alles andere bei (auch den Namen). Ist der Satz ein ganz neuer Ablauf, ignoriere den bisherigen.
 - Ist der Text kein Trainingsablauf: {"understood": false, "blocks": []} und die übrigen Felder mit Standardwerten.`;
 
@@ -216,7 +226,7 @@ export async function askGroq(text, mode, prev = null) {
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: SYSTEM },
-            { role: 'user', content: `Aktueller Modus: ${mode === 'hiit' ? 'hiit' : 'judo'}\n${prev ? `Bisheriger Ablauf: ${JSON.stringify(slim(prev))}\n` : ''}Satz: ${text}` }
+            { role: 'user', content: `Aktueller Modus: ${mode === 'hiit' ? 'hiit' : 'judo'}\n${spokenLang ? `Gesprochene Sprache: ${spokenLang}\n` : ''}${prev ? `Bisheriger Ablauf: ${JSON.stringify(slim(prev))}\n` : ''}Satz: ${text}` }
           ]
         })
       });
@@ -239,13 +249,14 @@ export async function askGroq(text, mode, prev = null) {
 export async function understand(text, mode, prev = null) {
   const local = parseSpoken(text, { mode });
   const localOk = local.blocks.some((b) => b.kind !== 'pause');
-  if (local.confident && localOk) return { spec: local, source: 'local' };
-  if (hasAI()) {
+  // Mit KI: sie versteht den Sinn, korrigiert Hörfehler und kann jede Sprache. Ohne Netz: die App selbst.
+  if (hasAI() && navigator.onLine !== false) {
     try { return { spec: await askGroq(text, local.mode, prev), source: 'ai', changed: !!prev }; } catch (err) {
+      if (localOk && local.confident) return { spec: local, source: 'local' };
       if (localOk) return { spec: local, source: 'local', warning: err.message };
       throw err;
     }
   }
-  if (localOk) return { spec: local, source: 'local', warning: 'ai.noKeyHint' };
+  if (localOk) return { spec: local, source: 'local', warning: local.confident ? undefined : 'ai.noKeyHint' };
   throw new Error(hasAI() ? 'ai.notUnderstood' : 'ai.notUnderstoodNoKey');
 }

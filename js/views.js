@@ -122,32 +122,128 @@ export function homeView(tab = 'judo') {
       // Mikrofon in der Mitte: sitzt auf einem kleinen Hügel der Leiste, immer erreichbar
       h('div', { class: 'tab-hill' },
         svgHill(),
-        h('button', { type: 'button', class: 'tab-mic', 'aria-label': t('voice.title'), title: t('voice.title'), onclick: () => voiceSheet(isHiit ? 'hiit' : 'judo') }, icon('mic'))),
+        (() => { const b = h('button', { type: 'button', class: 'tab-mic', 'aria-label': t('voice.holdToTalk'), title: t('voice.holdToTalk') }, h('span', { class: 'vo-ic mic' }, icon('mic')), h('span', { class: 'vo-ic send' }, icon('send'))); bindTabMic(b, () => (isHiit ? 'hiit' : 'judo')); return b; })()),
       tabBtn('hiit', 'bolt', t('tab.hiit'), '#/hiit')));
 }
 
 /* =============== Spracheingabe =============== */
 
-// Spracheingabe: großer Sprech-Kreis → gehörter Satz → Vorschau → Starten ohne Speichern, Bearbeiten oder Speichern.
-// Kein Textfeld im Normalfall: Tippen nur zum Korrigieren oder wenn das Gerät nicht zuhören kann.
-export function voiceSheet(startMode = 'judo') {
+// Mikrofon wie bei WhatsApp: gedrückt halten = aufnehmen, loslassen = senden,
+// nach oben wischen = feststellen (freihändig), zur Seite wischen = abbrechen.
+// h: onStart, onDrag(cancel 0..1, lock 0..1), onLock, onRelease(ms), onCancel, onTap
+function holdMic(el, h) {
+  let pid = null; let x0 = 0; let y0 = 0; let timer = null; let active = false; let t0 = 0;
+  const LOCK = 70; const CANCEL = 100;
+  el.style.touchAction = 'none';
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button > 0 || pid !== null) return;
+    pid = e.pointerId; x0 = e.clientX; y0 = e.clientY;
+    try { el.setPointerCapture(pid); } catch { /* egal */ }
+    timer = setTimeout(() => { active = true; t0 = Date.now(); buzz(15); h.onStart?.(); }, 150);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== pid || !active) return;
+    const rtl = document.documentElement.dir === 'rtl';
+    const back = Math.max(0, (x0 - e.clientX) * (rtl ? -1 : 1));   // zur Seite (zum Abbrechen)
+    const up = Math.max(0, y0 - e.clientY);                         // nach oben (zum Feststellen)
+    h.onDrag?.(Math.min(1, back / CANCEL), Math.min(1, up / LOCK));
+    if (up > LOCK) { active = false; pid = null; buzz(25); h.onLock?.(); }
+    else if (back > CANCEL) { active = false; pid = null; buzz([10, 40, 10]); h.onCancel?.(); }
+  });
+  const end = (e, broken) => {
+    if (e.pointerId !== pid) return;
+    clearTimeout(timer); pid = null;
+    if (active) { active = false; if (broken) h.onCancel?.(); else h.onRelease?.(Date.now() - t0); }
+    else if (!broken) h.onTap?.();
+  };
+  el.addEventListener('pointerup', (e) => end(e, false));
+  el.addEventListener('pointercancel', (e) => end(e, true));
+  // Tastatur: Enter/Leertaste wie Tippen
+  el.addEventListener('click', (e) => { if (e.detail === 0) h.onTap?.(); });
+}
+const buzz = (p) => { try { navigator.vibrate?.(p); } catch { /* kein Vibrieren */ } };
+const mmss = (ms) => { const sec = Math.floor(ms / 1000); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
+
+// Aufnahme starten; die Ereignisse gehen an "sink", das später ein anderes Fenster übernehmen kann
+function startCapture() {
+  if (!assistant.canListen()) return null;
+  const sink = {};
+  const rec = assistant.listen({
+    autoStop: false,
+    onText: (x) => sink.onText?.(x), onLevel: (v) => sink.onLevel?.(v), onTick: (ms) => sink.onTick?.(ms),
+    onEnd: (x, info) => sink.onEnd?.(x, info), onState: (st) => sink.onState?.(st), onError: (c) => sink.onError?.(c)
+  });
+  return rec ? { rec, sink } : null;
+}
+const voiceErr = (code) => t(code.startsWith('ai.') ? code : 'voice.' + code);
+
+// Mikrofon in der Tab-Leiste: halten und sprechen, ohne erst ein Fenster zu öffnen
+function bindTabMic(btn, getMode) {
+  let cap = null; let panel = null; let lockPill = null; let locked = false;
+  const close = () => { panel?.remove(); lockPill?.remove(); panel = lockPill = null; btn.classList.remove('rec', 'locked'); locked = false; };
+  const send = () => {
+    if (!cap) return;
+    const c = cap; cap = null; close();
+    voiceSheet(getMode(), { capture: c });
+    c.rec.stop();
+  };
+  const cancel = () => { if (!cap) return; cap.rec.cancel(); cap = null; close(); };
+  holdMic(btn, {
+    onStart: () => {
+      cap = startCapture();
+      if (!cap) { voiceSheet(getMode()); return; }
+      const time = h('b', { class: 'rp-time' }, '0:00');
+      const eq = h('span', { class: 'rp-eq', 'aria-hidden': 'true' }, [0.5, 0.9, 1, 0.7, 0.45, 0.8].map((f) => h('i', { style: `--f:${f}` })));
+      panel = h('div', { class: 'rec-panel', role: 'status' },
+        h('div', { class: 'rp-side rp-cancel' },
+          h('button', { type: 'button', class: 'rp-trash', 'aria-label': t('common.cancel'), onclick: cancel }, icon('trash')),
+          h('span', { class: 'rp-slide' }, icon('back', 'flip'), t('voice.slideCancel'))),
+        h('div', { class: 'rp-gap' }),
+        // Festgestellt: das Mikrofon in der Mitte wird zum Senden-Knopf
+        h('div', { class: 'rp-side rp-info' }, h('span', { class: 'rp-dot' }), time, eq));
+      lockPill = h('div', { class: 'lock-pill', 'aria-hidden': 'true' }, icon('lock'), icon('up'));
+      document.body.append(lockPill);
+      (btn.closest('.tabbar') || document.body).append(panel);
+      btn.classList.add('rec');
+      cap.sink.onLevel = (v) => panel?.style.setProperty('--lvl', v.toFixed(2));
+      cap.sink.onTick = (ms) => { time.textContent = mmss(ms); };
+      // Aufnahme endet von selbst (2 Minuten erreicht): wie Senden
+      cap.sink.onState = () => send();
+      cap.sink.onEnd = (x, info) => { if (!cap || info?.canceled) return; const c = cap; cap = null; close(); if (x) voiceSheet(getMode(), { capture: c, text: x }); };
+      cap.sink.onError = (code) => { cap = null; close(); toast(voiceErr(code)); };
+    },
+    onDrag: (back, up) => { panel?.style.setProperty('--back', back.toFixed(2)); lockPill?.style.setProperty('--up', up.toFixed(2)); },
+    onLock: () => { if (!panel) return; locked = true; panel.classList.add('locked'); btn.classList.add('locked'); lockPill?.remove(); lockPill = null; },
+    onRelease: (ms) => { if (!cap) return; if (ms < 600) { cancel(); toast(t('voice.holdLonger')); } else send(); },
+    onCancel: () => cancel(),
+    onTap: () => { if (locked) send(); else voiceSheet(getMode()); }
+  });
+}
+
+// Fenster: Sprech-Kreis (halten und sprechen) → gehörter Satz → Vorschau → Starten, Bearbeiten oder Speichern.
+// capture: Aufnahme aus der Tab-Leiste, die hier weiterläuft (Mitschreiben, Verstehen)
+export function voiceSheet(startMode = 'judo', { capture = null, text: given = '' } = {}) {
   let mode = startMode;
-  let rec = null; let result = null; let busy = false; let heardVia = null; let text = ''; let typing = false;
+  let cap = null; let result = null; let busy = false; let heardVia = null; let text = ''; let typing = false; let locked = false;
   let prev = null;   // letztes Ergebnis: ein neuer Satz darf es ändern ("Pause 1 Minute")
 
-  const orb = h('button', { type: 'button', class: 'vo-orb', 'aria-label': t('voice.listen'), onclick: () => (rec ? stop() : listen()) },
-    h('span', { class: 'vo-wave' }), h('span', { class: 'vo-wave w2' }), h('span', { class: 'vo-ring' }), icon('mic'));
-  // Pegel-Balken unter dem Kreis: bewegen sich mit der Stimme
+  const orb = h('button', { type: 'button', class: 'vo-orb', 'aria-label': t('voice.holdToTalk') },
+    h('span', { class: 'vo-wave' }), h('span', { class: 'vo-wave w2' }), h('span', { class: 'vo-ring' }),
+    h('span', { class: 'vo-ic mic' }, icon('mic')), h('span', { class: 'vo-ic send' }, icon('send')));
+  const lockPill = h('div', { class: 'vo-lock', 'aria-hidden': 'true' }, icon('lock'), icon('up'));
   const eq = h('div', { class: 'vo-eq', 'aria-hidden': 'true' }, [0.55, 0.85, 1, 0.8, 0.5].map((f) => h('i', { style: `--f:${f}` })));
   const status = h('p', { class: 'vo-status', role: 'status' });
   const clock = h('p', { class: 'vo-clock', 'aria-hidden': 'true' });
   const hint = h('p', { class: 'vo-hint' });
+  const cancelBtn = h('button', { type: 'button', class: 'linkish vo-cancel', onclick: () => cancelRec() }, icon('trash'), t('common.cancel'));
   const heard = h('div', { class: 'vo-heard' });
   const resultBox = h('div', { class: 'vo-result' });
   const typeBtn = h('button', { type: 'button', class: 'linkish vo-type', onclick: () => startTyping() }, icon('edit'), t('voice.typeInstead'));
   const setStatus = (msg) => { status.textContent = msg || ''; };
+  const setHint = (msg) => { hint.textContent = msg || ''; };
   const setState = (st) => { body.dataset.state = st; };
-  const body = h('div', { class: 'vo' }, h('div', { class: 'vo-stage' }, orb, eq, status, clock, heard, hint), resultBox, typeBtn);
+  const body = h('div', { class: 'vo' }, h('div', { class: 'vo-stage' }, h('div', { class: 'vo-orbwrap' }, lockPill, orb), eq, status, clock, cancelBtn, heard, hint), resultBox, typeBtn);
 
   const footBtns = {
     edit: h('button', { type: 'button', class: 'vf btn', onclick: () => openIn('edit') }, icon('edit'), t('common.edit')),
@@ -181,7 +277,7 @@ export function voiceSheet(startMode = 'judo') {
       return;
     }
     if (!text) { fill(heard); return; }
-    fill(heard, h('button', { type: 'button', class: 'vo-quote' + (text.length > 90 ? ' long' : ''), dir: 'auto', title: t('voice.fix'), onclick: () => { if (!rec && !busy) startTyping(); } }, `„${text}“`, rec || busy ? null : icon('edit')));
+    fill(heard, h('button', { type: 'button', class: 'vo-quote' + (text.length > 90 ? ' long' : ''), dir: 'auto', title: t('voice.fix'), onclick: () => { if (!cap && !busy) startTyping(); } }, `„${text}“`, cap || busy ? null : icon('edit')));
   };
 
   const sourceLine = () => {
@@ -215,46 +311,77 @@ export function voiceSheet(startMode = 'judo') {
   async function run() {
     if (!text || busy) return;
     busy = true; result = null; drawResult(); drawHeard();
-    setState('thinking'); setStatus(t('voice.thinking'));
+    setState('thinking'); setStatus(t('voice.thinking')); setHint('');
     try {
       result = await assistant.understand(text, mode, prev ? { ...prev, mode } : null);
       if (result.spec.mode) mode = result.spec.mode;
       prev = result.spec;
       setState('done'); setStatus(''); setHint(t('voice.changeHint'));
-    } catch (err) { setState('idle'); setStatus(tm(err.message) || t('ai.failed')); setHint(''); }
+    } catch (err) { setState('idle'); setStatus(tm(err.message) || t('ai.failed')); setHint(t('voice.holdToTalk')); }
     busy = false; drawResult(); drawHeard();
   }
-  function stop() { try { rec?.stop(); } catch { /* schon beendet */ } }
-  function setHint(msg) { hint.textContent = msg || ''; }
-  const mmss = (ms) => { const sec = Math.floor(ms / 1000); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
-  function startTyping() { stop(); typing = true; heardVia = null; result = null; drawResult(); setState('idle'); setStatus(''); drawHeard(); }
-  function listen() {
-    if (!assistant.canListen()) { startTyping(); setStatus(t('voice.noSpeech')); return; }
-    result = null; text = ''; typing = false; drawResult(); drawHeard();
-    rec = assistant.listen({
-      onText: (tx) => { text = tx; drawHeard(); },
-      onLevel: (v) => body.style.setProperty('--lvl', v.toFixed(2)),
-      onTick: (ms) => { clock.textContent = mmss(ms); },
-      onEnd: (tx) => { rec = null; body.style.setProperty('--lvl', 0); if (tx) { text = tx; run(); } else if (body.dataset.state === 'listening') { setState('idle'); setStatus(t('voice.tapToTalk')); } },
-      onState: (st) => { if (st === 'transcribing') { setState('thinking'); setStatus(t('voice.transcribing')); setHint(''); } },
-      onError: (code) => { rec = null; setHint(''); setState('idle'); setStatus(t(code.startsWith('ai.') ? code : 'voice.' + code)); }
-    });
-    clock.textContent = '';
-    if (rec) { heardVia = rec.via; setState('listening'); setStatus(t(prev ? 'voice.listeningChange' : 'voice.listening')); setHint(t('voice.doneHint')); }
+
+  // Ereignisse einer Aufnahme an dieses Fenster binden
+  function adopt(c) {
+    cap = c; heardVia = c.rec.via;
+    c.sink.onText = (x) => { text = x; drawHeard(); };
+    c.sink.onLevel = (v) => body.style.setProperty('--lvl', v.toFixed(2));
+    c.sink.onTick = (ms) => { clock.textContent = mmss(ms); };
+    c.sink.onState = (st) => { if (st === 'transcribing') { unlock(); setState('thinking'); setStatus(t('voice.transcribing')); setHint(''); } };
+    c.sink.onEnd = (x, info) => {
+      cap = null; unlock(); body.style.setProperty('--lvl', 0);
+      if (x) { text = x; run(); return; }
+      setState(result ? 'done' : 'idle'); setStatus(info?.canceled ? '' : t('voice.noSpeechHeard')); setHint(result ? t('voice.changeHint') : t('voice.holdToTalk'));
+    };
+    c.sink.onError = (code) => { cap = null; unlock(); setState('idle'); setStatus(voiceErr(code)); setHint(t('voice.holdToTalk')); };
   }
+  function unlock() { locked = false; body.classList.remove('locked', 'holding'); body.style.setProperty('--up', 0); body.style.setProperty('--back', 0); }
+  function begin() {
+    if (busy || cap) return;
+    const c = startCapture();
+    if (!c) { startTyping(); setStatus(t('voice.noSpeech')); return; }
+    typing = false; text = ''; clock.textContent = '0:00';
+    if (!prev) { result = null; drawResult(); }
+    adopt(c); drawHeard();
+    body.classList.add('holding');
+    setState('listening'); setStatus(t(prev ? 'voice.listeningChange' : 'voice.listening')); setHint(t('voice.holdGuide'));
+  }
+  function sendRec() { if (cap) { body.classList.remove('holding'); cap.rec.stop(); } }
+  function cancelRec() { if (!cap) return; const c = cap; c.rec.cancel(); }
+  function startTyping() { cancelRec(); typing = true; heardVia = null; result = null; drawResult(); setState('idle'); setStatus(''); setHint(''); drawHeard(); }
+
+  holdMic(orb, {
+    onStart: begin,
+    onDrag: (back, up) => { body.style.setProperty('--up', up.toFixed(2)); body.style.setProperty('--back', back.toFixed(2)); },
+    onLock: () => { if (!cap) return; locked = true; body.classList.remove('holding'); body.classList.add('locked'); setHint(t('voice.lockedHint')); },
+    onRelease: (ms) => { if (!cap) return; if (ms < 600) { cancelRec(); setHint(t('voice.holdLonger')); } else sendRec(); },
+    onCancel: () => cancelRec(),
+    onTap: () => {
+      if (locked && cap) { sendRec(); return; }
+      if (busy) return;
+      orb.classList.remove('nudge'); void orb.offsetWidth; orb.classList.add('nudge');
+      setHint(t('voice.holdToTalk'));
+    }
+  });
+
   function openIn(how) {
     const it = itemOf(); if (!it) return;
-    stop(); sheet.close();
+    cancelRec(); sheet.close();
     if (how === 'start') launch(it);
     else if (how === 'save') { store.saveItem(it); toast(t('common.saved')); go(it.kind === 'hiit' ? '#/hiit' : '#/'); }
     else { pendingDraft = it; go(it.kind === 'hiit' ? '#/hiit/new' : '#/program/new'); }
   }
 
   let sheet = null;
-  sheet = openSheet({ title: '', tall: true, body, foot: [footBtns.edit, footBtns.save, footBtns.start], onClose: () => stop() });
+  sheet = openSheet({ title: '', tall: true, body, foot: [footBtns.edit, footBtns.save, footBtns.start], onClose: () => cancelRec() });
   sheet.dlg.classList.add('voice-sheet');
   drawResult();
-  if (assistant.canListen()) { setState('idle'); listen(); } else { startTyping(); setStatus(t('voice.noSpeech')); }
+  if (capture) {
+    // Aus der Tab-Leiste: Aufnahme ist fertig, jetzt mitschreiben und verstehen
+    adopt(capture);
+    if (given) { cap = null; text = given; run(); } else { setState('thinking'); setStatus(t('voice.transcribing')); }
+  } else if (!assistant.canListen()) { startTyping(); setStatus(t('voice.noSpeech')); }
+  else { setState('idle'); setStatus(''); setHint(t('voice.holdToTalk')); }
 }
 
 /* =============== Editor: Judo-Programm =============== */

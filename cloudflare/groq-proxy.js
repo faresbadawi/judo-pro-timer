@@ -8,7 +8,7 @@ const GROQ = 'https://api.groq.com/openai/v1';
 // Nur von diesen Seiten aus (die App auf GitHub Pages und zum Testen am Rechner)
 const DEFAULT_ORIGINS = ['https://faresbadawi.github.io', 'http://localhost:8000', 'http://127.0.0.1:8000'];
 const CHAT_MODELS = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b'];
-const STT_MODEL = 'whisper-large-v3-turbo';
+const STT_MODEL = 'whisper-large-v3';
 const MAX_AUDIO = 8 * 1024 * 1024;   // 8 MB reichen für 2 Minuten Sprache
 const MAX_CHAT = 20000;              // Zeichen im Anfrage-Text
 const PER_MINUTE = 20;               // Anfragen je Gerät (IP) und Minute
@@ -54,7 +54,8 @@ export default {
       out.append('file', file, file.name || 'sprache.webm');
       out.append('model', STT_MODEL);
       for (const k of ['language', 'prompt']) { const v = form.get(k); if (typeof v === 'string' && v.length < 400) out.append(k, v); }
-      out.append('response_format', 'json');
+      out.append('response_format', 'verbose_json');
+      out.append('temperature', '0');
       body = out;
     } else if (path === '/openai/v1/chat/completions') {
       const text = await request.text();
