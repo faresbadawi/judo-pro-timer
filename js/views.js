@@ -87,6 +87,18 @@ export async function launch(item) {
   if (ok) go('#/run'); else toast(t('err.empty'));
 }
 
+// Hügel in der Tab-Leiste: weiche Wölbung mit derselben Linie wie die Leiste
+function svgHill() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'hill'); svg.setAttribute('viewBox', '0 0 180 36'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
+  const curve = 'M0 35.5 C 48 35.5, 52 1, 90 1 S 132 35.5, 180 35.5';
+  const fillP = document.createElementNS(NS, 'path'); fillP.setAttribute('d', `${curve} L180 37 L0 37 Z`); fillP.setAttribute('class', 'hill-fill');
+  const line = document.createElementNS(NS, 'path'); line.setAttribute('d', curve); line.setAttribute('class', 'hill-line');
+  svg.append(fillP, line);
+  return svg;
+}
+
 // Start mit zwei Tabs unten: Judo-Programme | HIIT-Timer
 export function homeView(tab = 'judo') {
   const live = sess.isLive();
@@ -101,16 +113,16 @@ export function homeView(tab = 'judo') {
     h('header', { class: 'brand-bar' },
       h('div', { class: 'brand' }, h('span', { class: 'mark' }, icon('belt')), h('div', {}, h('b', {}, 'JUDO PRO TIMER'), h('small', {}, t('home.tagline')))),
       h('div', { class: 'bar-actions' }, iconBtn('history', t('hist.title'), () => go('#/history')), iconBtn('gear', t('set.title'), () => go('#/settings')))),
-    // Spracheingabe oben in der Mitte, klein und dezent
-    h('div', { class: 'mic-row' }, h('button', { type: 'button', class: 'mic-pill', onclick: () => voiceSheet(isHiit ? 'hiit' : 'judo') },
-      h('span', { class: 'mic-dot' }, icon('mic')), h('span', {}, t('voice.cta')))),
     live ? h('button', { type: 'button', class: 'live-banner', onclick: () => go('#/run') }, icon('timer'), h('span', {}, `${t('home.running')}: ${store.itemName(sess.session.item)}`), icon('next', 'flip')) : null,
     h('div', { class: 'sec-head' }, h('h2', {}, t(isHiit ? 'home.hiit' : 'home.programs')), h('p', { class: 'muted small' }, t(isHiit ? 'home.hiitSub' : 'home.programsSub'))),
     list.length ? listBox : h('div', { class: 'empty' }, icon(isHiit ? 'bolt' : 'belt'), h('p', {}, t('home.empty'))),
+    h('button', { type: 'button', class: 'fab', 'aria-label': t(isHiit ? 'home.newHiit' : 'home.newProgram'), title: t(isHiit ? 'home.newHiit' : 'home.newProgram'), onclick: () => go(isHiit ? '#/hiit/new' : '#/program/new') }, icon('plus')),
     h('nav', { class: 'tabbar', 'aria-label': t('app.title') },
       tabBtn('judo', 'belt', t('tab.judo'), '#/'),
-      // Neu anlegen: kleiner Plus-Knopf in der Mitte der Leiste (verdeckt keine Karten)
-      h('button', { type: 'button', class: 'tab-add', 'aria-label': t(isHiit ? 'home.newHiit' : 'home.newProgram'), title: t(isHiit ? 'home.newHiit' : 'home.newProgram'), onclick: () => go(isHiit ? '#/hiit/new' : '#/program/new') }, icon('plus')),
+      // Mikrofon in der Mitte: sitzt auf einem kleinen Hügel der Leiste, immer erreichbar
+      h('div', { class: 'tab-hill' },
+        svgHill(),
+        h('button', { type: 'button', class: 'tab-mic', 'aria-label': t('voice.title'), title: t('voice.title'), onclick: () => voiceSheet(isHiit ? 'hiit' : 'judo') }, icon('mic'))),
       tabBtn('hiit', 'bolt', t('tab.hiit'), '#/hiit')));
 }
 

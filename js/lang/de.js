@@ -101,7 +101,7 @@ export default {
   'voice.offline': 'Die Spracherkennung braucht Internet. Du kannst den Satz tippen.', 'voice.speechFailed': 'Die Spracherkennung hat nicht geklappt. Bitte noch einmal.',
   'voice.transcribing': 'Ich schreibe mit …', 'voice.repeat': ({ n }) => `Ganzer Ablauf ${n}×`,
   'voice.typeInstead': 'Lieber tippen', 'voice.typeHint': 'Beschreibe dein Training – so ausführlich du willst.', 'voice.doneHint': 'Rede ruhig länger – tippe auf den Kreis, wenn du fertig bist.', 'voice.changeHint': 'Etwas ändern? Kreis antippen und z. B. „Pause 1 Minute“ sagen.', 'voice.listeningChange': 'Was soll ich ändern?', 'voice.srcChanged': 'KI hat den Ablauf geändert', 'set.voiceLang': 'Sprache beim Sprechen', 'set.voiceLangHint': 'Automatisch: Die App erkennt Deutsch, Englisch und Arabisch selbst.', 'set.voiceAuto': 'Automatisch',
-  'voice.cta': 'Training ansagen', 'voice.fix': 'Antippen zum Korrigieren',
+  'voice.fix': 'Antippen zum Korrigieren',
   'voice.srcAiBoth': 'KI hat zugehört und verstanden', 'voice.srcAiHeard': 'KI hat zugehört · App hat direkt verstanden',
   'voice.srcAiUnderstood': 'KI hat verstanden', 'voice.srcApp': 'Von der App verstanden (ohne KI)',
   'ai.offline': 'Keine Verbindung zum Internet.', 'ai.badKey': 'Der Groq-Schlüssel stimmt nicht. Bitte in den Optionen prüfen.',
