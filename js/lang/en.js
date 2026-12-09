@@ -83,7 +83,7 @@ export default {
   'set.hiitEnd': 'End of an exercise', 'set.hiitEndHint': 'The break begins',
   'set.hiitFinish': 'End of the workout',
   'set.testBell': 'Test bell', 'set.testVoice': 'Test voice',
-  'set.screen': 'Screen', 'set.keepAwake': 'Keep screen on', 'set.keepAwakeHint': 'While the timer is running',
+  'set.screen': 'Screen', 'set.keepAwake': 'Keep screen on', 'set.keepAwakeHint': 'While the timer is running', 'set.keepAwakeAlways': 'Always keep on', 'set.keepAwakeAlwaysHint': 'Throughout the app while it is open (uses more battery)', 'set.keepAwakeNo': 'This browser does not support it',
   'set.look': 'Appearance', 'set.lang': 'Language', 'set.langAuto': 'Automatic', 'set.theme': 'Theme',
   'set.dark': 'Dark', 'set.light': 'Light', 'set.auto': 'Auto', 'set.accent': 'Accent color', 'set.red': 'Red', 'set.gold': 'Gold',
   'set.data': 'Data', 'set.dataInfo': 'Programs and settings are stored on this device only. A backup lets you take them along.',

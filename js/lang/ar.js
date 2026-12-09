@@ -85,7 +85,7 @@ export default {
   'set.hiitEnd': 'نهاية التمرين', 'set.hiitEndHint': 'تبدأ الراحة',
   'set.hiitFinish': 'نهاية التدريب',
   'set.testBell': 'تجربة الجرس', 'set.testVoice': 'تجربة الإعلان',
-  'set.screen': 'الشاشة', 'set.keepAwake': 'إبقاء الشاشة مضاءة', 'set.keepAwakeHint': 'أثناء عمل المؤقت',
+  'set.screen': 'الشاشة', 'set.keepAwake': 'إبقاء الشاشة مضاءة', 'set.keepAwakeHint': 'أثناء عمل المؤقت', 'set.keepAwakeAlways': 'إبقاؤها مضاءة دائمًا', 'set.keepAwakeAlwaysHint': 'في التطبيق كله طالما هو مفتوح (يستهلك بطارية أكثر)', 'set.keepAwakeNo': 'هذا المتصفح لا يدعم ذلك',
   'set.look': 'المظهر', 'set.lang': 'اللغة', 'set.langAuto': 'تلقائي', 'set.theme': 'السمة',
   'set.dark': 'داكن', 'set.light': 'فاتح', 'set.auto': 'تلقائي', 'set.accent': 'لون التمييز', 'set.red': 'أحمر', 'set.gold': 'ذهبي',
   'set.data': 'البيانات', 'set.dataInfo': 'البرامج والإعدادات محفوظة على هذا الجهاز فقط. يمكنك نقلها عبر نسخة احتياطية.',

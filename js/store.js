@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS = {
   applause: true,          // Applaus am Ende des Trainings
   vibrate: true,
   keepAwake: true,
+  keepAwakeAlways: false,
   groqKey: '',             // eigener (kostenloser) Groq-Schlüssel für die Spracheingabe (bleibt auf dem Gerät, nicht in der Sicherung)
   v2: true,
   v3: true,

@@ -26,8 +26,10 @@ export function phasesFor(item) {
   return item.kind === 'hiit' ? buildPhases(item) : programPhases(item);
 }
 
+const alwaysAwake = () => !!store.settings().keepAwakeAlways;
 async function requestWakeLock() {
-  if (!store.settings().keepAwake) return;
+  if (!store.settings().keepAwake && !alwaysAwake()) return;
+  if (document.hidden) return;
   try {
     if ('wakeLock' in navigator && !wakeLock) {
       wakeLock = await navigator.wakeLock.request('screen');
@@ -36,9 +38,17 @@ async function requestWakeLock() {
   } catch { wakeLock = null; }
 }
 function releaseWakeLock() {
+  if (alwaysAwake()) return;   // in der ganzen App an lassen
   try { wakeLock?.release(); } catch { /* ignorieren */ }
   wakeLock = null;
 }
+// Bildschirm in der ganzen App anlassen (Einstellung), nach Änderung oder Rückkehr zur App neu anfordern
+export function syncWakeLock() {
+  const timerWants = store.settings().keepAwake && session.runner && session.runner.state === 'running';
+  if (alwaysAwake() || timerWants) requestWakeLock();
+  else { try { wakeLock?.release(); } catch { /* ignorieren */ } wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && alwaysAwake()) requestWakeLock(); });
 document.addEventListener('visibilitychange', () => {
   if (!session.runner || session.runner.state === 'finished') return;
   if (!document.hidden) { requestWakeLock(); tick(); if (session.runner.state === 'running') reschedule(); }

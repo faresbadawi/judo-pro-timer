@@ -3,7 +3,7 @@ import * as store from './store.js';
 import { setLang, resolveLang, t } from './i18n.js';
 import { fill, $ } from './ui.js';
 import { homeView, programEditor, hiitEditor, runView, historyView, settingsView } from './views.js';
-import { hasSession } from './session.js';
+import { hasSession, syncWakeLock } from './session.js';
 
 const ACCENT_COLOR = { red: '#d71f2f', gold: '#e8b923' };
 
@@ -70,7 +70,7 @@ async function init() {
   store.init();
   applyLook();
   store.onChange(() => {
-    applyLook();
+    applyLook(); syncWakeLock();
     // Einstellungen/Daten haben sich geändert: aktuelle Seite neu aufbauen (nicht den laufenden Timer)
     if (!(location.hash || '').startsWith('#/run')) {
       const y = window.scrollY; rebuild(); window.scrollTo(0, y);
@@ -78,6 +78,7 @@ async function init() {
   });
   window.addEventListener('hashchange', route);
   route();
+  syncWakeLock();
   if ('serviceWorker' in navigator) {
     try {
       const had = !!navigator.serviceWorker.controller; let reloaded = false;

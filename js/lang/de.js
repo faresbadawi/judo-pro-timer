@@ -83,7 +83,7 @@ export default {
   'set.hiitEnd': 'Ende einer Übung', 'set.hiitEndHint': 'Die Pause beginnt',
   'set.hiitFinish': 'Ende des Trainings',
   'set.testBell': 'Glocke testen', 'set.testVoice': 'Hajime testen',
-  'set.screen': 'Bildschirm', 'set.keepAwake': 'Bildschirm anlassen', 'set.keepAwakeHint': 'Solange der Timer läuft',
+  'set.screen': 'Bildschirm', 'set.keepAwake': 'Bildschirm anlassen', 'set.keepAwakeHint': 'Solange der Timer läuft', 'set.keepAwakeAlways': 'Immer anlassen', 'set.keepAwakeAlwaysHint': 'In der ganzen App, solange sie geöffnet ist (braucht mehr Akku)', 'set.keepAwakeNo': 'Dieser Browser unterstützt das leider nicht',
   'set.look': 'Darstellung', 'set.lang': 'Sprache', 'set.langAuto': 'Automatisch', 'set.theme': 'Design',
   'set.dark': 'Dunkel', 'set.light': 'Hell', 'set.auto': 'Auto', 'set.accent': 'Akzentfarbe', 'set.red': 'Rot', 'set.gold': 'Gold',
   'set.data': 'Daten', 'set.dataInfo': 'Programme und Einstellungen liegen nur auf diesem Gerät. Mit einer Sicherung kannst du sie mitnehmen.',
