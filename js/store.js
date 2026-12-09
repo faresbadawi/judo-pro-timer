@@ -7,6 +7,7 @@ const KEY = 'judo.v1';
 
 export const DEFAULT_SETTINGS = {
   lang: 'de',              // 'auto' | 'de' | 'en' | 'ar'
+  voiceLang: 'auto',       // Sprache der Spracheingabe: 'auto' | 'de' | 'en' | 'ar'
   theme: 'dark',           // 'dark' | 'light' | 'auto'
   accent: 'red',           // 'red' | 'gold'
   sound: true,

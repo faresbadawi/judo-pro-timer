@@ -14,6 +14,26 @@
   <meta name="apple-mobile-web-app-title" content="Judo Timer">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="stylesheet" href="css/style.css">
+  <!-- Alle Programmteile gleich zu Beginn parallel laden (schnellerer erster Start) -->
+  <link rel="modulepreload" href="js/app.js">
+  <link rel="modulepreload" href="js/views.js">
+  <link rel="modulepreload" href="js/ui.js">
+  <link rel="modulepreload" href="js/i18n.js">
+  <link rel="modulepreload" href="js/store.js">
+  <link rel="modulepreload" href="js/session.js">
+  <link rel="modulepreload" href="js/audio.js">
+  <link rel="modulepreload" href="js/assistant.js">
+  <link rel="modulepreload" href="js/config.js">
+  <link rel="modulepreload" href="js/judo-terms.js">
+  <link rel="modulepreload" href="js/engine/clock.js">
+  <link rel="modulepreload" href="js/engine/interval.js">
+  <link rel="modulepreload" href="js/engine/program.js">
+  <link rel="modulepreload" href="js/engine/voice-parse.js">
+  <link rel="modulepreload" href="js/lang/de.js">
+  <link rel="modulepreload" href="js/lang/en.js">
+  <link rel="modulepreload" href="js/lang/ar.js">
+  <!-- Verbindung zur KI vorbereiten, damit die erste Spracheingabe schneller antwortet -->
+  <link rel="preconnect" href="https://judo-timer-ki.stretching-reminder-worker.workers.dev" crossorigin>
 </head>
 <body>
   <main id="app"></main>

@@ -44,6 +44,9 @@ const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.w
 const canRecord = () => typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
 export const canListen = () => (hasAI() && canRecord()) || !!SR;
 const SPEECH_LANG = { de: 'de-DE', en: 'en-US', ar: 'ar-SA' };
+// 'auto' = Groq erkennt die Sprache selbst (Deutsch, Englisch, Arabisch …), sonst fest
+export const voiceLang = () => store.settings().voiceLang || 'auto';
+const fixedLang = () => (voiceLang() === 'auto' ? null : voiceLang());
 
 // Mit Groq-Schlüssel: Aufnahme → Groq Whisper (versteht Judo-Begriffe und Arabisch besser).
 // Ohne Schlüssel: Spracherkennung des Browsers. onText(text) laufend, onEnd(text) am Schluss.
@@ -57,10 +60,13 @@ export function listen(handlers) {
 function listenWithBrowser({ onText, onEnd, onError }) {
   if (!SR) { onError?.('noSpeech'); return null; }
   const rec = new SR();
-  rec.lang = SPEECH_LANG[lang()] || 'de-DE';
+  rec.lang = SPEECH_LANG[fixedLang() || lang()] || 'de-DE';
   rec.interimResults = true;
-  rec.continuous = false;
+  rec.continuous = true;
   let finalText = '';
+  // Länger reden: erst nach 3 s ohne neue Wörter beenden
+  let quiet = null;
+  const hush = (ms = 3000) => { clearTimeout(quiet); quiet = setTimeout(() => { try { rec.stop(); } catch { /* schon beendet */ } }, ms); };
   rec.onresult = (e) => {
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -68,15 +74,19 @@ function listenWithBrowser({ onText, onEnd, onError }) {
       if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
     }
     onText?.((finalText + interim).trim());
+    hush();
   };
   rec.onerror = (e) => onError?.(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'micDenied' : e.error === 'no-speech' ? 'noSpeechHeard' : e.error === 'network' ? 'offline' : 'speechFailed');
-  rec.onend = () => onEnd?.(finalText.trim());
-  try { rec.start(); } catch { onError?.('speechFailed'); return null; }
+  rec.onend = () => { clearTimeout(quiet); onEnd?.(finalText.trim()); };
+  try { rec.start(); hush(8000); setTimeout(() => { try { rec.stop(); } catch { /* */ } }, MAX_TALK); } catch { onError?.('speechFailed'); return null; }
   return { stop: () => rec.stop() };
 }
 
-// Aufnahme stoppt von selbst nach 1,6 s Stille (oder nach 20 s, oder beim erneuten Tippen)
-function recordWithGroq({ onEnd, onError, onState, onLevel }) {
+// Aufnahme stoppt von selbst nach Stille (oder nach 2 Minuten, oder beim Tippen auf den Kreis).
+// Kurze Denkpausen beenden die Aufnahme nicht: Wer schon länger redet, bekommt mehr Zeit zum Nachdenken.
+const MAX_TALK = 120000;
+const silenceLimit = (talked) => (talked > 8000 ? 3500 : 2500);
+function recordWithGroq({ onEnd, onError, onState, onLevel, onTick }) {
   let stopped = false; let stream = null; let rec = null; let ctx = null; let timer = null;
   const chunks = [];
   const cleanup = () => { clearInterval(timer); stream?.getTracks().forEach((tr) => tr.stop()); ctx?.close().catch(() => {}); };
@@ -84,7 +94,8 @@ function recordWithGroq({ onEnd, onError, onState, onLevel }) {
   (async () => {
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { onError?.('micDenied'); return; }
     if (stopped) { cleanup(); onEnd?.(''); return; }
-    rec = new MediaRecorder(stream);
+    // Niedrige Bitrate: auch 2 Minuten Sprache bleiben eine kleine Datei
+    try { rec = new MediaRecorder(stream, { audioBitsPerSecond: 32000 }); } catch { rec = new MediaRecorder(stream); }
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
       cleanup();
@@ -100,16 +111,20 @@ function recordWithGroq({ onEnd, onError, onState, onLevel }) {
       const an = ctx.createAnalyser(); an.fftSize = 1024;
       ctx.createMediaStreamSource(stream).connect(an);
       const buf = new Uint8Array(an.fftSize);
-      const t0 = performance.now(); let lastLoud = t0; let spoke = false;
+      const t0 = performance.now(); let lastLoud = t0; let spoke = false; let firstLoud = 0; let noise = 8;
       timer = setInterval(() => {
         an.getByteTimeDomainData(buf);
         let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
         const now = performance.now();
         onLevel?.(Math.min(1, peak / 60));
-        if (peak > 14) { lastLoud = now; spoke = true; }
-        if ((spoke && now - lastLoud > 1600) || (!spoke && now - t0 > 7000) || now - t0 > 20000) stop();
+        onTick?.(now - t0);
+        // Grundrauschen mitlernen (Halle, Lüftung), damit Stille auch in lauter Umgebung erkannt wird
+        if (now - t0 < 600) noise = Math.min(25, Math.max(noise, peak));
+        const loud = peak > Math.max(14, noise * 1.6);
+        if (loud) { lastLoud = now; if (!spoke) firstLoud = now; spoke = true; }
+        if ((spoke && now - lastLoud > silenceLimit(now - firstLoud)) || (!spoke && now - t0 > 8000) || now - t0 > MAX_TALK) stop();
       }, 100);
-    } catch { timer = setTimeout(stop, 8000); }
+    } catch { timer = setTimeout(stop, MAX_TALK); }
   })();
   return { stop };
 }
@@ -117,7 +132,9 @@ function recordWithGroq({ onEnd, onError, onState, onLevel }) {
 const STT_PROMPT = {
   de: 'Judo Training: 3 Runden, 2 Minuten Randori, 30 Sekunden Pause, Uchi-komi, Nage-komi, Ne-waza, Tachi-waza, Kumi-kata.',
   en: 'Judo training: 3 rounds, 2 minutes randori, 30 seconds rest, uchi-komi, nage-komi, ne-waza, tachi-waza, kumi-kata.',
-  ar: 'تدريب جودو: 3 جولات، دقيقتين راندوري، 30 ثانية استراحة، أوتشي كومي، ناجي كومي، ني وازا، تاتشي وازا، كومي كاتا.'
+  ar: 'تدريب جودو: 3 جولات، دقيقتين راندوري، 30 ثانية استراحة، أوتشي كومي، ناجي كومي، ني وازا، تاتشي وازا، كومي كاتا.',
+  // Ohne feste Sprache nur die Judo-Begriffe: sie lenken Whisper nicht in eine bestimmte Sprache
+  auto: 'Randori, Uchi-komi, Nage-komi, Ne-waza, Tachi-waza, Kumi-kata, Tabata.'
 };
 
 async function transcribe(blob) {
@@ -125,10 +142,11 @@ async function transcribe(blob) {
   const form = new FormData();
   form.append('file', blob, `sprache.${ext}`);
   form.append('model', STT_MODEL);
-  form.append('language', lang());
+  const fixed = fixedLang();
+  if (fixed) form.append('language', fixed);
   form.append('response_format', 'json');
   // Hilft Whisper bei den Begriffen – in der Sprache der App, sonst schreibt Whisper z. B. Arabisch falsch oder übersetzt
-  form.append('prompt', STT_PROMPT[lang()] || STT_PROMPT.de);
+  form.append('prompt', STT_PROMPT[fixed || 'auto']);
   const out = await call('/audio/transcriptions', { method: 'POST', body: form });
   return (out.text || '').trim();
 }
@@ -156,6 +174,9 @@ Regeln:
 - Ohne Namen ist ein Arbeitsblock im Judo-Modus kind "randori", name "Randori".
 - repeatPause nur, wenn ausdrücklich eine eigene Pause zwischen den Durchgängen genannt wird.
 - Nichts erfinden: start 10, cooldown 0, repeatPause 0, wenn nicht genannt.
+- Lange Beschreibungen mit mehreren Teilen (Aufwärmen, Hauptteil, Abschluss, Dehnen) vollständig als Blöcke in der richtigen Reihenfolge ausschreiben. Aufwärmen, Dehnen, Kraft usw. sind kind "exercise" mit Namen in der Sprache des Sprechers; Judo-Begriffe in lateinischer Schreibweise.
+- Der Sprecher kann Deutsch, Englisch, Arabisch oder gemischt sprechen; die Sprache des Satzes ist egal.
+- Wird ein "Bisheriger Ablauf" mitgeschickt und der Satz ist eine Änderung oder Ergänzung (z. B. "Pause 1 Minute", "eine Runde mehr", "am Ende noch 5 Minuten Ne-waza", "ohne Uchi-komi"), gib den vollständigen geänderten Ablauf zurück und behalte alles andere bei (auch den Namen). Ist der Satz ein ganz neuer Ablauf, ignoriere den bisherigen.
 - Ist der Text kein Trainingsablauf: {"understood": false, "blocks": []} und die übrigen Felder mit Standardwerten.`;
 
 const int = (v, def) => (Number.isFinite(+v) ? Math.round(+v) : def);
@@ -178,7 +199,10 @@ export function cleanSpec(raw, mode) {
   };
 }
 
-export async function askGroq(text, mode) {
+// Bisheriger Ablauf knapp fürs Modell
+const slim = (sp) => ({ mode: sp.mode, name: sp.name || '', blocks: sp.blocks.map((b) => ({ kind: b.kind, name: b.name || '', dur: b.dur })), repeat: sp.repeat, repeatPause: sp.repeatPause, start: sp.start, cooldown: sp.cooldown });
+
+export async function askGroq(text, mode, prev = null) {
   let lastErr = null;
   for (const model of CHAT_MODELS) {
     try {
@@ -188,11 +212,11 @@ export async function askGroq(text, mode) {
         body: JSON.stringify({
           model,
           temperature: 0,
-          max_completion_tokens: 2000,
+          max_completion_tokens: 4000,
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: SYSTEM },
-            { role: 'user', content: `Aktueller Modus: ${mode === 'hiit' ? 'hiit' : 'judo'}\nSatz: ${text}` }
+            { role: 'user', content: `Aktueller Modus: ${mode === 'hiit' ? 'hiit' : 'judo'}\n${prev ? `Bisheriger Ablauf: ${JSON.stringify(slim(prev))}\n` : ''}Satz: ${text}` }
           ]
         })
       });
@@ -210,13 +234,14 @@ export async function askGroq(text, mode) {
   throw lastErr || new Error('ai.failed');
 }
 
-// Satz → Ablauf. Zuerst offline; nur bei Unsicherheit (unbekannte Wörter) und vorhandenem Schlüssel fragt die App Groq.
-export async function understand(text, mode) {
+// Satz → Ablauf. Zuerst offline; nur bei Unsicherheit (unbekannte Wörter) fragt die App die KI.
+// prev = bisheriges Ergebnis: dann darf der Satz auch eine Änderung sein ("Pause auf 1 Minute").
+export async function understand(text, mode, prev = null) {
   const local = parseSpoken(text, { mode });
   const localOk = local.blocks.some((b) => b.kind !== 'pause');
   if (local.confident && localOk) return { spec: local, source: 'local' };
   if (hasAI()) {
-    try { return { spec: await askGroq(text, local.mode), source: 'ai' }; } catch (err) {
+    try { return { spec: await askGroq(text, local.mode, prev), source: 'ai', changed: !!prev }; } catch (err) {
       if (localOk) return { spec: local, source: 'local', warning: err.message };
       throw err;
     }

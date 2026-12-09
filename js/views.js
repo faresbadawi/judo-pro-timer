@@ -101,13 +101,16 @@ export function homeView(tab = 'judo') {
     h('header', { class: 'brand-bar' },
       h('div', { class: 'brand' }, h('span', { class: 'mark' }, icon('belt')), h('div', {}, h('b', {}, 'JUDO PRO TIMER'), h('small', {}, t('home.tagline')))),
       h('div', { class: 'bar-actions' }, iconBtn('history', t('hist.title'), () => go('#/history')), iconBtn('gear', t('set.title'), () => go('#/settings')))),
+    // Spracheingabe oben in der Mitte, klein und dezent
+    h('div', { class: 'mic-row' }, h('button', { type: 'button', class: 'mic-pill', onclick: () => voiceSheet(isHiit ? 'hiit' : 'judo') },
+      h('span', { class: 'mic-dot' }, icon('mic')), h('span', {}, t('voice.cta')))),
     live ? h('button', { type: 'button', class: 'live-banner', onclick: () => go('#/run') }, icon('timer'), h('span', {}, `${t('home.running')}: ${store.itemName(sess.session.item)}`), icon('next', 'flip')) : null,
     h('div', { class: 'sec-head' }, h('h2', {}, t(isHiit ? 'home.hiit' : 'home.programs')), h('p', { class: 'muted small' }, t(isHiit ? 'home.hiitSub' : 'home.programsSub'))),
     list.length ? listBox : h('div', { class: 'empty' }, icon(isHiit ? 'bolt' : 'belt'), h('p', {}, t('home.empty'))),
-    h('button', { type: 'button', class: 'fab', 'aria-label': t(isHiit ? 'home.newHiit' : 'home.newProgram'), title: t(isHiit ? 'home.newHiit' : 'home.newProgram'), onclick: () => go(isHiit ? '#/hiit/new' : '#/program/new') }, icon('plus')),
     h('nav', { class: 'tabbar', 'aria-label': t('app.title') },
       tabBtn('judo', 'belt', t('tab.judo'), '#/'),
-      h('button', { type: 'button', class: 'tab-mic', 'aria-label': t('voice.title'), title: t('voice.title'), onclick: () => voiceSheet(isHiit ? 'hiit' : 'judo') }, icon('mic')),
+      // Neu anlegen: kleiner Plus-Knopf in der Mitte der Leiste (verdeckt keine Karten)
+      h('button', { type: 'button', class: 'tab-add', 'aria-label': t(isHiit ? 'home.newHiit' : 'home.newProgram'), title: t(isHiit ? 'home.newHiit' : 'home.newProgram'), onclick: () => go(isHiit ? '#/hiit/new' : '#/program/new') }, icon('plus')),
       tabBtn('hiit', 'bolt', t('tab.hiit'), '#/hiit')));
 }
 
@@ -118,18 +121,21 @@ export function homeView(tab = 'judo') {
 export function voiceSheet(startMode = 'judo') {
   let mode = startMode;
   let rec = null; let result = null; let busy = false; let heardVia = null; let text = ''; let typing = false;
+  let prev = null;   // letztes Ergebnis: ein neuer Satz darf es ändern ("Pause 1 Minute")
 
   const orb = h('button', { type: 'button', class: 'vo-orb', 'aria-label': t('voice.listen'), onclick: () => (rec ? stop() : listen()) },
     h('span', { class: 'vo-wave' }), h('span', { class: 'vo-wave w2' }), h('span', { class: 'vo-ring' }), icon('mic'));
   // Pegel-Balken unter dem Kreis: bewegen sich mit der Stimme
   const eq = h('div', { class: 'vo-eq', 'aria-hidden': 'true' }, [0.55, 0.85, 1, 0.8, 0.5].map((f) => h('i', { style: `--f:${f}` })));
   const status = h('p', { class: 'vo-status', role: 'status' });
+  const clock = h('p', { class: 'vo-clock', 'aria-hidden': 'true' });
+  const hint = h('p', { class: 'vo-hint' });
   const heard = h('div', { class: 'vo-heard' });
   const resultBox = h('div', { class: 'vo-result' });
   const typeBtn = h('button', { type: 'button', class: 'linkish vo-type', onclick: () => startTyping() }, icon('edit'), t('voice.typeInstead'));
   const setStatus = (msg) => { status.textContent = msg || ''; };
   const setState = (st) => { body.dataset.state = st; };
-  const body = h('div', { class: 'vo' }, h('div', { class: 'vo-stage' }, orb, eq, status, heard), resultBox, typeBtn);
+  const body = h('div', { class: 'vo' }, h('div', { class: 'vo-stage' }, orb, eq, status, clock, heard, hint), resultBox, typeBtn);
 
   const footBtns = {
     edit: h('button', { type: 'button', class: 'vf btn', onclick: () => openIn('edit') }, icon('edit'), t('common.edit')),
@@ -163,12 +169,12 @@ export function voiceSheet(startMode = 'judo') {
       return;
     }
     if (!text) { fill(heard); return; }
-    fill(heard, h('button', { type: 'button', class: 'vo-quote', dir: 'auto', title: t('voice.fix'), onclick: () => { if (!rec && !busy) startTyping(); } }, `„${text}“`, rec || busy ? null : icon('edit')));
+    fill(heard, h('button', { type: 'button', class: 'vo-quote' + (text.length > 90 ? ' long' : ''), dir: 'auto', title: t('voice.fix'), onclick: () => { if (!rec && !busy) startTyping(); } }, `„${text}“`, rec || busy ? null : icon('edit')));
   };
 
   const sourceLine = () => {
     const ai = result.source === 'ai';
-    const key = heardVia === 'ai' ? (ai ? 'voice.srcAiBoth' : 'voice.srcAiHeard') : (ai ? 'voice.srcAiUnderstood' : 'voice.srcApp');
+    const key = result.changed ? 'voice.srcChanged' : heardVia === 'ai' ? (ai ? 'voice.srcAiBoth' : 'voice.srcAiHeard') : (ai ? 'voice.srcAiUnderstood' : 'voice.srcApp');
     return h('p', { class: 'vo-src' + (heardVia === 'ai' || ai ? ' on' : '') }, icon(heardVia === 'ai' || ai ? 'spark' : 'check'), t(key));
   };
 
@@ -199,13 +205,16 @@ export function voiceSheet(startMode = 'judo') {
     busy = true; result = null; drawResult(); drawHeard();
     setState('thinking'); setStatus(t('voice.thinking'));
     try {
-      result = await assistant.understand(text, mode);
+      result = await assistant.understand(text, mode, prev ? { ...prev, mode } : null);
       if (result.spec.mode) mode = result.spec.mode;
-      setState('done'); setStatus('');
-    } catch (err) { setState('idle'); setStatus(tm(err.message) || t('ai.failed')); }
+      prev = result.spec;
+      setState('done'); setStatus(''); setHint(t('voice.changeHint'));
+    } catch (err) { setState('idle'); setStatus(tm(err.message) || t('ai.failed')); setHint(''); }
     busy = false; drawResult(); drawHeard();
   }
   function stop() { try { rec?.stop(); } catch { /* schon beendet */ } }
+  function setHint(msg) { hint.textContent = msg || ''; }
+  const mmss = (ms) => { const sec = Math.floor(ms / 1000); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
   function startTyping() { stop(); typing = true; heardVia = null; result = null; drawResult(); setState('idle'); setStatus(''); drawHeard(); }
   function listen() {
     if (!assistant.canListen()) { startTyping(); setStatus(t('voice.noSpeech')); return; }
@@ -213,11 +222,13 @@ export function voiceSheet(startMode = 'judo') {
     rec = assistant.listen({
       onText: (tx) => { text = tx; drawHeard(); },
       onLevel: (v) => body.style.setProperty('--lvl', v.toFixed(2)),
+      onTick: (ms) => { clock.textContent = mmss(ms); },
       onEnd: (tx) => { rec = null; body.style.setProperty('--lvl', 0); if (tx) { text = tx; run(); } else if (body.dataset.state === 'listening') { setState('idle'); setStatus(t('voice.tapToTalk')); } },
-      onState: (st) => { if (st === 'transcribing') { setState('thinking'); setStatus(t('voice.transcribing')); } },
-      onError: (code) => { rec = null; setState('idle'); setStatus(t(code.startsWith('ai.') ? code : 'voice.' + code)); }
+      onState: (st) => { if (st === 'transcribing') { setState('thinking'); setStatus(t('voice.transcribing')); setHint(''); } },
+      onError: (code) => { rec = null; setHint(''); setState('idle'); setStatus(t(code.startsWith('ai.') ? code : 'voice.' + code)); }
     });
-    if (rec) { heardVia = rec.via; setState('listening'); setStatus(t('voice.listening')); }
+    clock.textContent = '';
+    if (rec) { heardVia = rec.via; setState('listening'); setStatus(t(prev ? 'voice.listeningChange' : 'voice.listening')); setHint(t('voice.doneHint')); }
   }
   function openIn(how) {
     const it = itemOf(); if (!it) return;
@@ -707,6 +718,8 @@ export function settingsView() {
       soundRow(t('set.endCountSound'), 'hiitEndCount', audio.END_COUNT_IDS, t('set.endCountHint'))),
     h('h3', { class: 'sec-title' }, t('set.ai')),
     h('p', { class: 'muted hint' }, t(assistant.shared() ? 'set.aiShared' : 'set.aiHint')),
+    h('div', { class: 'card' },
+      row(t('set.voiceLang'), sel(S.voiceLang || 'auto', [['auto', t('set.voiceAuto')], ['de', 'Deutsch'], ['en', 'English'], ['ar', 'العربية']], (v) => set({ voiceLang: v }), t('set.voiceLang')), t('set.voiceLangHint'))),
     h('div', { class: 'card' }, (() => {
       const keyStatus = h('p', { class: 'muted small', role: 'status', style: 'margin:8px 0 0' }, S.groqKey ? t('set.keySaved') : '');
       const keyInput = h('input', { type: 'password', class: 'key-input', value: S.groqKey || '', placeholder: 'gsk_…', autocomplete: 'off', spellcheck: 'false', 'aria-label': t('set.key') });

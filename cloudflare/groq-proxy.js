@@ -9,8 +9,8 @@ const GROQ = 'https://api.groq.com/openai/v1';
 const DEFAULT_ORIGINS = ['https://faresbadawi.github.io', 'http://localhost:8000', 'http://127.0.0.1:8000'];
 const CHAT_MODELS = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b'];
 const STT_MODEL = 'whisper-large-v3-turbo';
-const MAX_AUDIO = 4 * 1024 * 1024;   // 4 MB reichen für ~20 s Sprache
-const MAX_CHAT = 12000;              // Zeichen im Anfrage-Text
+const MAX_AUDIO = 8 * 1024 * 1024;   // 8 MB reichen für 2 Minuten Sprache
+const MAX_CHAT = 20000;              // Zeichen im Anfrage-Text
 const PER_MINUTE = 20;               // Anfragen je Gerät (IP) und Minute
 
 const hits = new Map(); // einfache Bremse je IP (gilt je Worker-Instanz)
@@ -68,7 +68,7 @@ export default {
         model: req.model,
         messages: req.messages.map((m) => ({ role: m.role === 'system' ? 'system' : 'user', content: String(m.content || '') })),
         temperature: 0,
-        max_completion_tokens: Math.min(2000, Number(req.max_completion_tokens) || 2000),
+        max_completion_tokens: Math.min(4000, Number(req.max_completion_tokens) || 4000),
         response_format: { type: 'json_object' }
       });
       headers['Content-Type'] = 'application/json';
